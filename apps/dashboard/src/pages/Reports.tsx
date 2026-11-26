@@ -17,6 +17,7 @@ export default function Reports() {
           <option>Monthly</option><option>Quarterly</option><option>Annual</option>
         </select>
         <button className="action-button" onClick={() => download('/reports/qic.xlsx', 'pcap-qic-report.xlsx').catch((e: Error) => setError(e.message))}>Export Excel</button>
+        <button className="secondary-button" onClick={() => download('/reports/qic.pdf', 'pcap-qic-report.pdf').catch((e: Error) => setError(e.message))}>Export PDF</button>
       </div>
       {error && <p className="text-sm text-red-300">{error}</p>}
       <p className="muted text-sm">{active} · {period}</p>

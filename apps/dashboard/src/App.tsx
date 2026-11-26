@@ -1,6 +1,7 @@
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useNavigate } from 'react-router-dom';
 import { session } from './lib/api';
 import Dashboard from './pages/Dashboard';
+import Bookings from './pages/Bookings';
 import DICRecords from './pages/DICRecords';
 import Discrepancies from './pages/Discrepancies';
 import Login from './pages/Login';
@@ -18,6 +19,7 @@ function Layout() {
     ['Dashboard', '/'],
     ['QIC records', '/qic'],
     ['DIC records', '/dic'],
+    ['Machine bookings', '/bookings'],
     ['Discrepancies', '/discrepancies'],
     ['Reports', '/reports'],
     ['Machine-type config', '/machine-config'],
@@ -41,7 +43,14 @@ function Layout() {
               </NavLink>
             ))}
           </div>
-          <Link to="/map" className="nav-link map-link"><span aria-hidden="true">&#9679;</span> Map view</Link>
+          <a
+            href="/map"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="nav-link map-link"
+          >
+            <span aria-hidden="true">&#9679;</span> Map view
+          </a>
         </nav>
         <Outlet />
       </main>
@@ -53,16 +62,20 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route
+        path="/map"
+        element={session.token ? <MapView /> : <Navigate to="/login" replace />}
+      />
       <Route element={<Layout />}>
         <Route path="/" element={<Dashboard />} />
         <Route path="/qic" element={<Records />} />
         <Route path="/records/:id" element={<RecordDetail />} />
         <Route path="/dic" element={<DICRecords />} />
+        <Route path="/bookings" element={<Bookings />} />
         <Route path="/discrepancies" element={<Discrepancies />} />
         <Route path="/reports" element={<Reports />} />
         <Route path="/machine-config" element={<MachineConfig />} />
         <Route path="/master-data" element={<MasterData />} />
-        <Route path="/map" element={<MapView />} />
       </Route>
     </Routes>
   );

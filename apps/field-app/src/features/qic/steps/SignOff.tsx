@@ -6,8 +6,8 @@ import { useFiles } from '../useFiles';
 const CHECKS: [keyof StepProps['draft']['signoff']['checks'], string][] = [
   ['intimation', 'Intimation notice attached'],
   ['worksheet', 'Handwritten technical sheets uploaded and are correct'],
-  ['machines', 'All machines have UID plates, tracker device, and 7-digit punch code'],
-  ['uidSigned', 'All UID plates are signed by the FE'],
+  ['machines', 'All eligible machines have UID plates, tracker devices, and 7-digit punch codes'],
+  ['uidSigned', "All eligible machines' UID plates are signed by the FE"],
   ['photos', '8 sample geo-tagged images uploaded'],
 ];
 
@@ -20,9 +20,12 @@ export default function SignOff({ draft, update, back, submit }: StepProps) {
 
   const pass = s.decision === 'pass';
   const complete = photos === 8 && sheets > 0;
-  const mismatch = Object.values(draft.certCheck).includes('mismatch');
+  const certificateImage = useFiles(draft.id, 'certificate').files.length > 0;
+  const totalMachines = draft.lotSize ?? 0;
+  const eligibleMachines = draft.eligibility.eligibleMachines ?? totalMachines;
+  const deferredMachines = Math.max(totalMachines - eligibleMachines, 0);
   const canSubmit = pass
-    ? complete && !mismatch && !!s.certificateNo.trim() && Object.values(s.checks).every(Boolean)
+    ? complete && certificateImage && !!s.certificateNo.trim() && Object.values(s.checks).every(Boolean)
     : s.decision === 'defer' && !!s.deferReason.trim();
 
   return (
@@ -37,11 +40,15 @@ export default function SignOff({ draft, update, back, submit }: StepProps) {
       </div>
       {pass && (
         <>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+            Inspection covers <b>{eligibleMachines} of {totalMachines}</b> machines.
+            {deferredMachines > 0 && <> The other <b>{deferredMachines}</b> machine(s) are deferred.</>}
+          </div>
           <div><Label>QIC certificate # (only typed entry)</Label>
             <input className={inputCls} inputMode="numeric" placeholder="e.g. 305" value={s.certificateNo} onChange={(e) => set({ certificateNo: e.target.value })} /></div>
           {CHECKS.map(([k, label]) => <Check key={k} checked={s.checks[k]} onChange={(v) => set({ checks: { ...s.checks, [k]: v } })}>{label}</Check>)}
           {!complete && <Banner tone="danger">Missing evidence: {photos}/8 photos, {sheets} worksheet page(s). Go back and complete them.</Banner>}
-          {mismatch && <Banner tone="danger">A certificate mismatch was recorded. This lot cannot pass.</Banner>}
+          {!certificateImage && <Banner tone="danger">QIC certificate image is required to pass.</Banner>}
           <p className="text-xs text-slate-500">Summary and progress reports are generated automatically (Excel only).</p>
         </>
       )}
