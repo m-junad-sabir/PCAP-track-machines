@@ -4,7 +4,8 @@ import { api, download } from '../lib/api';
 import { Badge, fmt, STATUS_LABEL } from '../lib/ui';
 
 interface Row {
-  id: string; status: string; decision: string; lotSize: number; certificateNo: string; submittedAt: string;
+  id: string; status: string; decision: string; lotSize: number | null;
+  eligibleMachines: number | null; deferredMachines: number | null; certificateNo: string; submittedAt: string;
   engineer: string; district: string; manufacturer: string; photos: number; worksheets: number;
 }
 
@@ -45,13 +46,15 @@ export default function Records() {
       {err && <p className="mb-2 text-sm text-red-700">{err}</p>}
       <div className="overflow-x-auto rounded-lg bg-white shadow-sm">
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Submitted', 'Engineer', 'District', 'Manufacturer', 'Lot', 'Decision', 'Cert #', 'Evidence', 'Status'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>{['Submitted', 'Engineer', 'District', 'Manufacturer', 'Eligible / total', 'Decision', 'Cert #', 'Evidence', 'Status'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className="border-t hover:bg-slate-50">
                 <td className="px-3 py-2"><Link className="text-brand underline" to={`/records/${r.id}`}>{fmt(r.submittedAt)}</Link></td>
                 <td className="px-3 py-2">{r.engineer}</td><td className="px-3 py-2">{r.district}</td><td className="px-3 py-2">{r.manufacturer}</td>
-                <td className="px-3 py-2">{r.lotSize}</td><td className="px-3 py-2"><Badge v={r.decision} label={r.decision} /></td><td className="px-3 py-2">{r.certificateNo}</td>
+                <td className="px-3 py-2">
+                  {r.eligibleMachines == null || r.lotSize == null ? '—' : `${r.eligibleMachines} / ${r.lotSize}${r.deferredMachines ? ` · ${r.deferredMachines} deferred` : ''}`}
+                </td><td className="px-3 py-2"><Badge v={r.decision} label={r.decision} /></td><td className="px-3 py-2">{r.certificateNo}</td>
                 <td className={`px-3 py-2 ${incomplete(r) ? 'text-red-700' : ''}`}>{r.photos}/8 photos · {r.worksheets} sheets</td>
                 <td className="px-3 py-2"><Badge v={r.status} /></td>
               </tr>

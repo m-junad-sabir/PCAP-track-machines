@@ -3,13 +3,13 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import * as ExcelJS from 'exceljs';
 import { memoryStorage } from 'multer';
-import PDFDocument = require('pdfkit');
 import { createReadStream, existsSync, readFileSync } from 'fs';
 import { basename, join } from 'path';
 const createArchive = require('archiver') as (format: 'zip', options: { zlib: { level: number } }) => any;
 import { AuthUser, CurrentUser, REVIEWERS, Roles } from '../auth/decorators';
 import { ListQuery, QicService } from './qic.service';
 import { Db } from '../../database/db.service';
+import { addBrandedWorksheet, createBrandedPdf } from './report-formatting';
 
 @Controller('qic')
 export class QicController {
@@ -51,25 +51,92 @@ export class GisController {
 
 @Controller('reports')
 export class ReportsController {
-  constructor(private svc: QicService) {}
+  constructor(private svc: QicService, private db: Db) {}
+
+  @Get('summary') @Roles(...REVIEWERS)
+  async summary(
+    @Query('period') period = 'month',
+    @Query('kind') kind = 'qic',
+  ) {
+    const truncation = { weekly: 'week', monthly: 'month', quarterly: 'quarter' }[period];
+    if (!truncation) throw new BadRequestException('Period must be weekly, monthly, or quarterly');
+    if (!['qic', 'dic'].includes(kind)) throw new BadRequestException('Report type must be qic or dic');
+
+    if (kind === 'qic') {
+      return this.db.query(
+        `SELECT to_char(date_trunc($1, i.submitted_at), 'YYYY-MM-DD') AS "periodStart",
+                d.division, d.name AS district,
+                count(*)::int AS records, count(*)::int AS inspected,
+                count(*) FILTER (WHERE i.status = 'approved')::int AS approved,
+                count(*) FILTER (WHERE i.status = 'submitted')::int AS submitted,
+                count(*) FILTER (WHERE i.status = 'under_review')::int AS "underReview",
+                count(*) FILTER (WHERE i.status = 'flagged')::int AS flagged,
+                count(*) FILTER (WHERE i.decision = 'defer')::int AS deferred,
+                coalesce(
+                  string_agg(DISTINCT nullif(btrim(i.review_remarks), ''), '; ')
+                    FILTER (WHERE nullif(btrim(i.review_remarks), '') IS NOT NULL),
+                  ''
+                ) AS reason
+           FROM qic_inspections i
+           JOIN districts d ON d.id = i.district_id
+          GROUP BY 1, d.division, d.name
+          ORDER BY 1 DESC, d.division, d.name`,
+        [truncation],
+      );
+    }
+
+    return this.db.query(
+      `SELECT to_char(date_trunc($1, i.submitted_at), 'YYYY-MM-DD') AS "periodStart",
+              coalesce(d.division, 'Unassigned') AS division,
+              coalesce(d.name, 'Unassigned') AS district,
+              count(*)::int AS records, count(*)::int AS inspected,
+              count(*) FILTER (WHERE i.status = 'approved')::int AS approved,
+              count(*) FILTER (WHERE i.status = 'submitted')::int AS submitted,
+              count(*) FILTER (WHERE i.status = 'under_review')::int AS "underReview",
+              count(*) FILTER (WHERE i.status = 'flagged')::int AS flagged,
+              0::int AS deferred, '' AS reason
+         FROM dic_inspections i
+         LEFT JOIN qic_inspections q ON q.id = i.qic_inspection_id
+         LEFT JOIN districts d ON d.id = q.district_id
+        GROUP BY 1, d.division, d.name
+        ORDER BY 1 DESC, division, district`,
+      [truncation],
+    );
+  }
 
   @Get('qic.xlsx') @Roles(...REVIEWERS)
   async qic(@Query() q: ListQuery, @Res() res: Response) {
     const rows = await this.svc.list(q);
     if (rows.length > 20000) throw new BadRequestException('Too many rows; narrow the filters');
     const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet('QIC inspections');
-    ws.columns = [
+    wb.creator = 'National Engineering Services Pakistan';
+    wb.company = 'National Engineering Services Pakistan';
+    wb.created = new Date();
+    addBrandedWorksheet(wb, 'QIC inspections', 'PCAP QIC INSPECTION REPORT', [
       { header: 'Submitted', key: 'submittedAt', width: 20 }, { header: 'Engineer', key: 'engineer', width: 24 },
       { header: 'District', key: 'district', width: 14 }, { header: 'Manufacturer', key: 'manufacturer', width: 26 },
-      { header: 'Lot size', key: 'lotSize', width: 10 }, { header: 'Decision', key: 'decision', width: 10 },
+      { header: 'Intimation method', key: 'intimationMethod', width: 24 },
+      { header: 'Letter / notice date', key: 'letterDate', width: 18 },
+      { header: 'Meeting / inspection date', key: 'meetingDate', width: 20 },
+      { header: 'Intimation manufacturer', key: 'intimationManufacturer', width: 26 },
+      { header: 'Machine inspection information', key: 'machineInspectionInfo', width: 40 },
+      { header: 'Lot size', key: 'lotSize', width: 10 },
+      { header: 'Eligible machines', key: 'eligibleMachines', width: 16 },
+      { header: 'Deferred machines', key: 'deferredMachines', width: 16 },
+      { header: 'Decision', key: 'decision', width: 10 },
       { header: 'QIC certificate #', key: 'certificateNo', width: 16 }, { header: 'Photos (of 8)', key: 'photos', width: 12 },
       { header: 'Worksheet pages', key: 'worksheets', width: 14 }, { header: 'Status', key: 'status', width: 14 },
       { header: 'Latitude', key: 'lat', width: 12 }, { header: 'Longitude', key: 'lng', width: 12 },
       { header: 'Review remarks', key: 'reviewRemarks', width: 40 },
-    ];
-    ws.getRow(1).font = { bold: true };
-    rows.forEach((r) => ws.addRow({ ...r, submittedAt: new Date(r.submittedAt).toISOString().slice(0, 16).replace('T', ' ') }));
+    ], rows.map((row) => ({
+      ...row,
+      intimationMethod: row.intimation?.method ?? '',
+      letterDate: row.intimation?.letterDate ?? '',
+      meetingDate: row.intimation?.meetingDate ?? '',
+      intimationManufacturer: row.intimation?.manufacturerName ?? '',
+      machineInspectionInfo: row.intimation?.machineInspectionInfo ?? '',
+      submittedAt: row.submittedAt ? new Date(row.submittedAt).toISOString().slice(0, 16).replace('T', ' ') : '',
+    })));
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename="qic-report.xlsx"');
     await wb.xlsx.write(res);
@@ -82,16 +149,25 @@ export class ReportsController {
     if (rows.length > 2000) throw new BadRequestException('Too many rows; narrow the filters');
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', 'attachment; filename="qic-report.pdf"');
-    const pdf = new PDFDocument({ margin: 40, size: 'A4' });
+    const { pdf, finish } = createBrandedPdf('PCAP QIC Survey Report');
     pdf.pipe(res);
-    pdf.fontSize(18).text('PCAP QIC Survey Report');
-    pdf.moveDown().fontSize(10);
+    pdf.font('Helvetica').fontSize(9).fillColor('#52645a');
+    if (!rows.length) pdf.text('No QIC inspection records matched this export.');
     for (const row of rows) {
-      pdf.text(`${row.submittedAt ? new Date(row.submittedAt).toLocaleString() : ''} | ${row.engineer} | ${row.district} | ${row.manufacturer}`);
-      pdf.text(`Lot: ${row.lotSize ?? '-'} | Certificate: ${row.certificateNo ?? '-'} | Decision: ${row.decision} | Status: ${row.status}`);
-      pdf.text(`Evidence: ${row.photos}/8 photos, ${row.worksheets} worksheet pages | Record ID: ${row.id}`);
-      pdf.moveDown(0.35);
+      const submitted = row.submittedAt ? new Date(row.submittedAt).toLocaleString('en-GB') : 'Submission date unavailable';
+      pdf.font('Helvetica-Bold').fontSize(10).fillColor('#183d32')
+        .text(row.engineer || 'Unassigned engineer', { continued: true });
+      pdf.font('Helvetica').fontSize(8).fillColor('#65756b')
+        .text(`  ·  ${row.district || 'District unavailable'}  ·  ${submitted}`);
+      pdf.font('Helvetica').fontSize(9).fillColor('#34483c')
+        .text(`${row.manufacturer || 'Manufacturer unavailable'}  |  Lot: ${row.eligibleMachines ?? '-'} / ${row.lotSize ?? '-'} eligible, ${row.deferredMachines ?? 0} deferred  |  Certificate: ${row.certificateNo ?? '-'}`);
+      pdf.text(`Decision: ${row.decision || '-'}  |  Status: ${row.status || '-'}  |  Evidence: ${row.photos}/8 photos, ${row.worksheets} worksheet pages`);
+      pdf.font('Helvetica').fontSize(8).fillColor('#65756b').text(`Record ID: ${row.id}`);
+      pdf.moveDown(0.4);
+      pdf.moveTo(44, pdf.y).lineTo(pdf.page.width - 44, pdf.y).lineWidth(0.5).strokeColor('#e1e8e1').stroke();
+      pdf.moveDown(0.65);
     }
+    finish();
     pdf.end();
   }
 
@@ -100,21 +176,43 @@ export class ReportsController {
     const d = await this.svc.detail(id);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="qic-${id.slice(0, 8)}.pdf"`);
-    const pdf = new PDFDocument({ margin: 40, size: 'A4' });
+    const { pdf, finish } = createBrandedPdf('PCAP QIC Survey Record');
     pdf.pipe(res);
-    pdf.fontSize(18).text('PCAP QIC Survey Record');
-    pdf.moveDown().fontSize(11);
+    pdf.font('Helvetica-Bold').fontSize(14).fillColor('#183d32').text('Inspection details');
+    pdf.moveDown(0.55);
     const fields: [string, any][] = [
       ['Record ID', d.id], ['Engineer', d.engineer], ['District / division', `${d.district} / ${d.division}`],
-      ['Manufacturer', d.manufacturer], ['Submitted', d.submittedAt], ['Lot size', d.lotSize],
+      ['Manufacturer', d.manufacturer], ['Submitted', d.submittedAt], ['Total machines', d.lotSize],
+      ['Eligible machines', d.eligibility?.eligibleMachines ?? d.lotSize],
+      ['Deferred machines', d.lotSize == null || d.eligibility?.eligibleMachines == null
+        ? 0
+        : Math.max(d.lotSize - d.eligibility.eligibleMachines, 0)],
       ['Decision', d.decision], ['Status', d.status], ['QIC certificate', d.certificateNo],
+      ['Intimation method', d.intimation?.method ?? 'Not recorded'],
+      ['Letter / notice date', d.intimation?.letterDate ?? 'Not recorded'],
+      ['Meeting / inspection date', d.intimation?.meetingDate ?? 'Not recorded'],
+      ['Intimation manufacturer', d.intimation?.manufacturerName ?? d.manufacturer],
+      ['Machine inspection information', d.intimation?.machineInspectionInfo ?? 'Not recorded'],
       ['GPS', d.lat != null ? `${d.lat}, ${d.lng}` : 'Not recorded'],
       ['Photos', `${d.attachments.filter((a: any) => a.kind === 'photo').length}/8`],
       ['Worksheet pages', d.attachments.filter((a: any) => a.kind === 'worksheet').length],
       ['Review remarks', d.reviewRemarks ?? 'None'],
     ];
-    fields.forEach(([k, v]) => pdf.text(`${k}: ${v ?? '-'}`));
-    pdf.moveDown().fontSize(14).text('Survey evidence');
+    const labelX = pdf.page.margins.left;
+    const valueX = labelX + 138;
+    const valueWidth = pdf.page.width - pdf.page.margins.right - valueX;
+    fields.forEach(([key, rawValue]) => {
+      const value = String(rawValue ?? '-');
+      pdf.font('Helvetica').fontSize(9);
+      const rowHeight = Math.max(17, pdf.heightOfString(value, { width: valueWidth }) + 6);
+      if (pdf.y + rowHeight > pdf.page.height - pdf.page.margins.bottom) pdf.addPage();
+      const rowY = pdf.y;
+      pdf.font('Helvetica-Bold').fontSize(9).fillColor('#52645a').text(key, labelX, rowY, { width: 128 });
+      pdf.font('Helvetica').fontSize(9).fillColor('#273a30').text(value, valueX, rowY, { width: valueWidth });
+      pdf.y = rowY + rowHeight;
+    });
+    pdf.moveDown(0.7).font('Helvetica-Bold').fontSize(14).fillColor('#183d32').text('Survey evidence');
+    pdf.moveDown(0.35);
     for (const a of d.attachments as any[]) {
       const abs = join(process.env.UPLOAD_DIR!, a.filePath);
       const isImage = String(a.mime ?? '').startsWith('image/');
@@ -128,17 +226,21 @@ export class ReportsController {
       }
       try {
         pdf.addPage();
-        pdf.fontSize(12).text(a.kind === 'photo'
+        const label = a.kind === 'photo'
           ? `Geo-tagged photo ${a.slot}`
-          : `Technical worksheet page ${a.slot}`, { continued: false });
+          : a.kind === 'certificate'
+            ? 'Uploaded QIC certificate image'
+            : `Technical worksheet page ${a.slot}`;
+        pdf.fontSize(12).text(label, { continued: false });
         if (a.kind === 'photo' && a.lat != null && a.lng != null) {
           pdf.fontSize(9).text(`GPS: ${a.lat}, ${a.lng}`);
         }
-        pdf.image(readFileSync(abs), { fit: [515, 650], align: 'center', valign: 'center' });
+        pdf.image(readFileSync(abs), { fit: [500, 620], align: 'center', valign: 'center' });
       } catch {
         pdf.moveDown().fontSize(10).text(`${a.kind} ${a.slot}: Image could not be rendered`);
       }
     }
+    finish();
     pdf.end();
   }
 
@@ -156,7 +258,7 @@ export class ReportsController {
     files.forEach((file: any) => {
       const abs = join(process.env.UPLOAD_DIR!, file.filePath);
       if (existsSync(abs)) {
-        const folder = file.kind === 'worksheet' ? 'worksheets' : 'photos';
+        const folder = file.kind === 'worksheet' ? 'worksheets' : file.kind === 'certificate' ? 'certificates' : 'photos';
         const ext = basename(file.filePath);
         archive.append(createReadStream(abs), { name: `${file.inspectionId}/${folder}/${ext}` });
       }
@@ -174,7 +276,7 @@ export class ReportsController {
     files.forEach((file: any) => {
       const abs = join(process.env.UPLOAD_DIR!, file.filePath);
       if (existsSync(abs)) {
-        const folder = file.kind === 'worksheet' ? 'worksheets' : 'photos';
+        const folder = file.kind === 'worksheet' ? 'worksheets' : file.kind === 'certificate' ? 'certificates' : 'photos';
         archive.append(createReadStream(abs), { name: `${folder}/${basename(file.filePath)}` });
       }
     });
@@ -205,20 +307,20 @@ export class DicController {
   async excel(@Res() res: Response) {
     const rows = await this.list();
     const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet('DIC inspections');
-    ws.columns = [
+    wb.creator = 'National Engineering Services Pakistan';
+    wb.company = 'National Engineering Services Pakistan';
+    wb.created = new Date();
+    addBrandedWorksheet(wb, 'DIC inspections', 'PCAP DIC INSPECTION REPORT', [
       { header: 'Record ID', key: 'id', width: 38 },
       { header: 'Linked QIC', key: 'qicInspectionId', width: 38 },
       { header: 'Engineer', key: 'engineer', width: 24 },
       { header: 'District ID', key: 'districtId', width: 12 },
       { header: 'Status', key: 'status', width: 14 },
       { header: 'Submitted', key: 'submittedAt', width: 20 },
-    ];
-    ws.getRow(1).font = { bold: true };
-    rows.forEach((row: any) => ws.addRow({
+    ], rows.map((row: any) => ({
       ...row,
       submittedAt: row.submittedAt ? new Date(row.submittedAt).toISOString().slice(0, 16).replace('T', ' ') : '',
-    }));
+    })));
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename="dic-report.xlsx"');
     await wb.xlsx.write(res);
@@ -230,15 +332,25 @@ export class DicController {
     const rows = await this.list();
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', 'attachment; filename="dic-report.pdf"');
-    const pdf = new PDFDocument({ margin: 40, size: 'A4' });
+    const { pdf, finish } = createBrandedPdf('PCAP DIC Survey Report');
     pdf.pipe(res);
-    pdf.fontSize(18).text('PCAP DIC Survey Report');
-    pdf.moveDown().fontSize(10);
+    pdf.font('Helvetica').fontSize(9).fillColor('#52645a');
+    if (!rows.length) pdf.text('No DIC inspection records are available for this export.');
     rows.forEach((row: any) => {
-      pdf.text(`${row.submittedAt ? new Date(row.submittedAt).toLocaleString() : ''} | ${row.engineer} | ${row.status}`);
-      pdf.text(`Record: ${row.id} | Linked QIC: ${row.qicInspectionId ?? '-'}`);
-      pdf.moveDown(0.35);
+      const submitted = row.submittedAt ? new Date(row.submittedAt).toLocaleString('en-GB') : 'Submission date unavailable';
+      pdf.font('Helvetica-Bold').fontSize(10).fillColor('#183d32')
+        .text(row.engineer || 'Unassigned engineer', { continued: true });
+      pdf.font('Helvetica').fontSize(8).fillColor('#65756b')
+        .text(`  ·  ${submitted}`);
+      pdf.font('Helvetica').fontSize(9).fillColor('#34483c')
+        .text(`Status: ${row.status || '-'}  |  District ID: ${row.districtId ?? '-'}`);
+      pdf.font('Helvetica').fontSize(8).fillColor('#65756b')
+        .text(`DIC record: ${row.id}  |  Linked QIC: ${row.qicInspectionId ?? '-'}`);
+      pdf.moveDown(0.4);
+      pdf.moveTo(44, pdf.y).lineTo(pdf.page.width - 44, pdf.y).lineWidth(0.5).strokeColor('#e1e8e1').stroke();
+      pdf.moveDown(0.65);
     });
+    finish();
     pdf.end();
   }
 

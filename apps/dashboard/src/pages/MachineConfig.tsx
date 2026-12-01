@@ -1,6 +1,6 @@
 const QIC_STEPS = [
-  'Intimation', 'Lot and firm', 'Eligibility gate', 'Worksheet for compliance of approval technical specification',
-  'Certificate check', 'Geo-tagged photos', 'Sign-off',
+  'Lot and firm', 'Eligibility gate', 'Worksheet for compliance of approval technical specification',
+  'QIC certificate image', 'Geo-tagged photos', 'Sign-off',
 ];
 const DIC_STEPS = [
   'Intimation', 'Verification header', 'Tamper gate', 'Chain of custody',
@@ -18,7 +18,7 @@ export default function MachineConfig() {
       </section>
       <div className="two-column">
         <section className="panel">
-          <h3>QIC workflow (7 steps)</h3>
+          <h3>QIC workflow (6 steps)</h3>
           <ol className="mt-3 space-y-3">{QIC_STEPS.map((step, index) => <li key={step}><b>{index + 1}.</b> {step}</li>)}</ol>
           <h3 className="mt-6">DIC workflow (8 steps)</h3>
           <ol className="mt-3 space-y-3">{DIC_STEPS.map((step, index) => <li key={step}><b>{index + 1}.</b> {step}</li>)}</ol>

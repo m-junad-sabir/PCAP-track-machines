@@ -5,11 +5,17 @@ export interface QicDraft {
   lotSize?: number;
   firmLat?: number;
   firmLng?: number;
-  intimation: { method: string; proofSent: boolean; inConvenerDivision: boolean };
-  eligibility: { uidPlate: boolean; punchedCode: boolean; tracker: boolean };
-  certificateId?: number;
-  /** key "group.source" -> 'match' | 'mismatch' */
-  certCheck: Record<string, 'match' | 'mismatch'>;
+  intimation: {
+    method: string;
+    letterDate: string;
+    meetingDate: string;
+    manufacturerId?: number;
+    manufacturerName: string;
+    machineInspectionInfo: string;
+    proofSent: boolean;
+    inConvenerDivision: boolean;
+  };
+  eligibility: { uidPlate: boolean; punchedCode: boolean; tracker: boolean; eligibleMachines?: number };
   signoff: {
     decision?: 'pass' | 'defer';
     certificateNo: string;
@@ -20,13 +26,13 @@ export interface QicDraft {
 }
 
 export interface Manufacturer { id: number; name: string }
-export interface DistrictInfo { id: number; name: string; districtCode: string; division: string; convener: string; manufacturers: Manufacturer[] }
-export interface Certificate {
-  id: number; districtId: number; allotteeName: string; cnic: string;
-  mailingAddress: string; tehsil: string; uniqueId: string; punchedCode: string; imei: string;
-  districtCode?: string;
+export interface DistrictInfo { id: number; name: string; division: string; convener: string; manufacturers: Manufacturer[] }
+export interface Booking {
+  id: number; districtId: number; manufacturerId: number; manufacturer: string;
+  farmerName: string; farmerCnic: string; machineQuantity: number;
+  status: 'booked' | 'allocated' | 'delivered' | 'cancelled';
 }
-export interface Lookups { districts: DistrictInfo[]; certificates: Certificate[] }
+export interface Lookups { districts: DistrictInfo[]; bookings?: Booking[] }
 export interface Assignment {
   districtId: number; district: string; machineType: string; totalMachines: number;
   manufacturers: number; done: number; toBeDone: number;
@@ -49,26 +55,19 @@ export const PHOTO_SLOTS = [
   'QIC members with manufacturer, in front of machine',
 ];
 
-/** Certificate cross-check: what the engineer compares against the downloaded certificate. */
-export const CERT_GROUPS: { key: string; title: string; cert: (c: Certificate) => string; sources: [string, string][] }[] = [
-  { key: 'farmerName', title: 'Farmer name', cert: (c) => c.allotteeName,
-    sources: [['uidPlate', 'Printed on UID plate'], ['uidQr', 'Decoded UID-plate QR'], ['trackerQr', 'Decoded tracker QR']] },
-  { key: 'cnic', title: 'CNIC number', cert: (c) => c.cnic,
-    sources: [['uidQr', 'Decoded UID-plate QR'], ['trackerQr', 'Decoded tracker QR']] },
-  { key: 'uniqueId', title: 'Unique ID', cert: (c) => c.uniqueId,
-    sources: [['uidPlate', 'Printed UID-plate Unique ID'], ['uidQr', 'Decoded UID-plate QR']] },
-  { key: 'imei', title: 'Tracker IMEI', cert: (c) => c.imei, sources: [['label', 'Label on tracking device']] },
-  { key: 'punchedCode', title: '7-digit punched code', cert: () => '',
-    sources: [['uidPlate', 'Machine code vs digits on UID plate (after Y01, before SS1/1)']] },
-];
-export const CERT_KEYS = CERT_GROUPS.flatMap((g) => g.sources.map(([s]) => `${g.key}.${s}`));
-
 export function newDraft(id: string): QicDraft {
   return {
     id,
-    intimation: { method: '', proofSent: false, inConvenerDivision: false },
+    intimation: {
+      method: '',
+      letterDate: '',
+      meetingDate: '',
+      manufacturerName: '',
+      machineInspectionInfo: '',
+      proofSent: false,
+      inConvenerDivision: false,
+    },
     eligibility: { uidPlate: false, punchedCode: false, tracker: false },
-    certCheck: {},
     signoff: { certificateNo: '', deferReason: '', checks: { intimation: false, worksheet: false, machines: false, uidSigned: false, photos: false } },
     createdAt: new Date().toISOString(),
   };

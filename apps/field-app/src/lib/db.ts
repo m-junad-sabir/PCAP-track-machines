@@ -4,7 +4,7 @@ import type { QicDraft } from './types';
 export type SyncStatus = 'draft' | 'pending' | 'synced' | 'failed';
 export interface InspectionRec { id: string; ownerId: string; data: QicDraft; step: number; syncStatus: SyncStatus; error?: string; updatedAt: string }
 export interface FileRec {
-  key: string; inspectionId: string; kind: 'photo' | 'worksheet'; slot: number; blob: Blob;
+  key: string; inspectionId: string; kind: 'photo' | 'worksheet' | 'certificate'; slot: number; blob: Blob;
   lat?: number; lng?: number; capturedAt: string; uploaded: boolean;
 }
 interface Schema extends DBSchema {
