@@ -9,13 +9,13 @@ export interface QicDraft {
     method: string;
     letterDate: string;
     meetingDate: string;
+    districtId?: number;
     manufacturerId?: number;
     manufacturerName: string;
-    machineInspectionInfo: string;
     proofSent: boolean;
     inConvenerDivision: boolean;
   };
-  eligibility: { uidPlate: boolean; punchedCode: boolean; tracker: boolean; eligibleMachines?: number };
+  eligibility: { uidPlate: boolean; punchedCode: boolean; tracker: boolean; eligibleMachines?: number; ineligibleMachines?: number };
   signoff: {
     decision?: 'pass' | 'defer';
     certificateNo: string;
@@ -62,8 +62,9 @@ export function newDraft(id: string): QicDraft {
       method: '',
       letterDate: '',
       meetingDate: '',
+      districtId: undefined,
+      manufacturerId: undefined,
       manufacturerName: '',
-      machineInspectionInfo: '',
       proofSent: false,
       inConvenerDivision: false,
     },

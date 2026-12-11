@@ -119,10 +119,9 @@ export class ReportsController {
       { header: 'Letter / notice date', key: 'letterDate', width: 18 },
       { header: 'Meeting / inspection date', key: 'meetingDate', width: 20 },
       { header: 'Intimation manufacturer', key: 'intimationManufacturer', width: 26 },
-      { header: 'Machine inspection information', key: 'machineInspectionInfo', width: 40 },
       { header: 'Lot size', key: 'lotSize', width: 10 },
       { header: 'Eligible machines', key: 'eligibleMachines', width: 16 },
-      { header: 'Deferred machines', key: 'deferredMachines', width: 16 },
+      { header: 'Ineligible machines', key: 'ineligibleMachines', width: 16 },
       { header: 'Decision', key: 'decision', width: 10 },
       { header: 'QIC certificate #', key: 'certificateNo', width: 16 }, { header: 'Photos (of 8)', key: 'photos', width: 12 },
       { header: 'Worksheet pages', key: 'worksheets', width: 14 }, { header: 'Status', key: 'status', width: 14 },
@@ -134,7 +133,6 @@ export class ReportsController {
       letterDate: row.intimation?.letterDate ?? '',
       meetingDate: row.intimation?.meetingDate ?? '',
       intimationManufacturer: row.intimation?.manufacturerName ?? '',
-      machineInspectionInfo: row.intimation?.machineInspectionInfo ?? '',
       submittedAt: row.submittedAt ? new Date(row.submittedAt).toISOString().slice(0, 16).replace('T', ' ') : '',
     })));
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -160,7 +158,7 @@ export class ReportsController {
       pdf.font('Helvetica').fontSize(8).fillColor('#65756b')
         .text(`  ·  ${row.district || 'District unavailable'}  ·  ${submitted}`);
       pdf.font('Helvetica').fontSize(9).fillColor('#34483c')
-        .text(`${row.manufacturer || 'Manufacturer unavailable'}  |  Lot: ${row.eligibleMachines ?? '-'} / ${row.lotSize ?? '-'} eligible, ${row.deferredMachines ?? 0} deferred  |  Certificate: ${row.certificateNo ?? '-'}`);
+        .text(`${row.manufacturer || 'Manufacturer unavailable'}  |  Lot: ${row.lotSize ?? '-'}, eligible: ${row.eligibleMachines ?? '-'}, ineligible: ${row.ineligibleMachines ?? '-'}  |  Certificate: ${row.certificateNo ?? '-'}`);
       pdf.text(`Decision: ${row.decision || '-'}  |  Status: ${row.status || '-'}  |  Evidence: ${row.photos}/8 photos, ${row.worksheets} worksheet pages`);
       pdf.font('Helvetica').fontSize(8).fillColor('#65756b').text(`Record ID: ${row.id}`);
       pdf.moveDown(0.4);
@@ -182,17 +180,16 @@ export class ReportsController {
     pdf.moveDown(0.55);
     const fields: [string, any][] = [
       ['Record ID', d.id], ['Engineer', d.engineer], ['District / division', `${d.district} / ${d.division}`],
-      ['Manufacturer', d.manufacturer], ['Submitted', d.submittedAt], ['Total machines', d.lotSize],
+      ['Manufacturer', d.manufacturer], ['Submitted', d.submittedAt],       ['Total lot offered', d.lotSize],
       ['Eligible machines', d.eligibility?.eligibleMachines ?? d.lotSize],
-      ['Deferred machines', d.lotSize == null || d.eligibility?.eligibleMachines == null
+      ['Ineligible machines', d.eligibility?.ineligibleMachines ?? (d.lotSize == null || d.eligibility?.eligibleMachines == null
         ? 0
-        : Math.max(d.lotSize - d.eligibility.eligibleMachines, 0)],
+        : Math.max(d.lotSize - d.eligibility.eligibleMachines, 0))],
       ['Decision', d.decision], ['Status', d.status], ['QIC certificate', d.certificateNo],
       ['Intimation method', d.intimation?.method ?? 'Not recorded'],
       ['Letter / notice date', d.intimation?.letterDate ?? 'Not recorded'],
       ['Meeting / inspection date', d.intimation?.meetingDate ?? 'Not recorded'],
       ['Intimation manufacturer', d.intimation?.manufacturerName ?? d.manufacturer],
-      ['Machine inspection information', d.intimation?.machineInspectionInfo ?? 'Not recorded'],
       ['GPS', d.lat != null ? `${d.lat}, ${d.lng}` : 'Not recorded'],
       ['Photos', `${d.attachments.filter((a: any) => a.kind === 'photo').length}/8`],
       ['Worksheet pages', d.attachments.filter((a: any) => a.kind === 'worksheet').length],

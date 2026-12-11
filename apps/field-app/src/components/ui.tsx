@@ -19,7 +19,7 @@ export const Label = ({ children }: { children: ReactNode }) => <label className
 export function Check({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
   return (
     <label className="flex items-start gap-3 py-1 text-sm">
-      <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#1f4d3a]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>{children}</span>
     </label>
   );

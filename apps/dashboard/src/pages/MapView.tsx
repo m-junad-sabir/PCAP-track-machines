@@ -247,7 +247,6 @@ function DetailsPanel({
               <Row k="Letter / notice date" v={detail.intimation?.letterDate} />
               <Row k="Meeting / inspection date" v={detail.intimation?.meetingDate} />
               <Row k="Intimation manufacturer" v={detail.intimation?.manufacturerName} />
-              <Row k="Machine inspection information" v={detail.intimation?.machineInspectionInfo} />
               <Row k="Firm GPS" v={detail.lat != null ? `${detail.lat.toFixed(5)}, ${detail.lng.toFixed(5)}` : null} />
               <Row k="Submitted" v={new Date(detail.submittedAt).toLocaleString('en-GB')} />
               <Row k="Record status" v={detail.status} />

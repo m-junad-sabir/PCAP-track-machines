@@ -23,6 +23,9 @@ export class QicService {
     const eligibleMachines = eligibility.eligibleMachines == null
       ? lotSize
       : Number(eligibility.eligibleMachines);
+    const ineligibleMachines = eligibility.ineligibleMachines == null
+      ? lotSize !== null && eligibleMachines !== null ? lotSize - eligibleMachines : null
+      : Number(eligibility.ineligibleMachines);
     if (!districtId || !manufacturerId) throw new BadRequestException('District and manufacturer are required');
     if (!['pass', 'defer'].includes(decision)) throw new BadRequestException('Committee decision is required');
     if (lotSize !== null && (!Number.isInteger(lotSize) || lotSize < 1)) {
@@ -31,6 +34,14 @@ export class QicService {
     if (eligibleMachines !== null
       && (!Number.isInteger(eligibleMachines) || eligibleMachines < 0 || lotSize === null || eligibleMachines > lotSize)) {
       throw new BadRequestException('Eligible machine count must be between zero and the lot size');
+    }
+    if (ineligibleMachines !== null
+      && (!Number.isInteger(ineligibleMachines) || ineligibleMachines < 0 || lotSize === null || ineligibleMachines > lotSize)) {
+      throw new BadRequestException('Ineligible machine count must be between zero and the lot size');
+    }
+    if (lotSize !== null && eligibleMachines !== null && ineligibleMachines !== null
+      && eligibleMachines + ineligibleMachines !== lotSize) {
+      throw new BadRequestException('Eligible and ineligible machine counts must add up to the lot size');
     }
 
     const intimation = d.intimation ?? {};
@@ -43,11 +54,10 @@ export class QicService {
     if (Number.isNaN(letterDate.getTime()) || Number.isNaN(meetingDate.getTime())) {
       throw new BadRequestException('Invalid intimation date');
     }
-    if (meetingDate.getTime() - letterDate.getTime() < 24 * 60 * 60 * 1000) {
-      throw new BadRequestException('Intimation must be received at least one day before the meeting date');
+    if (meetingDate.getTime() < letterDate.getTime()) {
+      throw new BadRequestException('Meeting date cannot be before the letter date');
     }
     if (!String(intimation.manufacturerName ?? '').trim()) throw new BadRequestException('Manufacturer is required in the intimation');
-    if (!String(intimation.machineInspectionInfo ?? '').trim()) throw new BadRequestException('Machine inspection information is required');
     if (!intimation.proofSent) throw new BadRequestException('Proof that the notice was sent to PM/TL is required');
 
     const assigned = await this.db.one('SELECT 1 FROM assignments WHERE user_id=$1 AND district_id=$2', [user.sub, districtId]);
@@ -66,7 +76,7 @@ export class QicService {
     }
     const eligibilityData = eligibleMachines === null
       ? eligibility
-      : { ...eligibility, eligibleMachines };
+      : { ...eligibility, eligibleMachines, ineligibleMachines };
 
     const hasLoc = d.firmLat != null && d.firmLng != null;
     await this.db.query(
@@ -143,8 +153,9 @@ export class QicService {
       `SELECT i.id, i.status, i.decision, i.lot_size AS "lotSize",
               COALESCE(NULLIF(i.eligibility->>'eligibleMachines', '')::int, i.lot_size) AS "eligibleMachines",
               CASE WHEN i.lot_size IS NULL THEN NULL
-                   ELSE GREATEST(i.lot_size - COALESCE(NULLIF(i.eligibility->>'eligibleMachines', '')::int, i.lot_size), 0)
-              END AS "deferredMachines",
+                   ELSE COALESCE(NULLIF(i.eligibility->>'ineligibleMachines', '')::int,
+                     GREATEST(i.lot_size - COALESCE(NULLIF(i.eligibility->>'eligibleMachines', '')::int, i.lot_size), 0))
+              END AS "ineligibleMachines",
               i.qic_certificate_no AS "certificateNo",
               i.submitted_at AS "submittedAt", i.review_remarks AS "reviewRemarks", i.intimation,
               u.full_name AS engineer, d.name AS district, m.name AS manufacturer,

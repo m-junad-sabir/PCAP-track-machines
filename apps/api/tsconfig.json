@@ -8,6 +8,7 @@
     "strict": true,
     "strictPropertyInitialization": false,
     "skipLibCheck": true,
+    "rootDir": "./src",
     "outDir": "./dist",
     "sourceMap": true
   },

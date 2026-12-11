@@ -5,13 +5,12 @@ import { LOT_SIZES } from '../../../lib/types';
 import type { Booking } from '../../../lib/types';
 import type { StepProps } from '../stepProps';
 
-export default function LotFirm({ draft, update, next, back, lookups, home }: StepProps) {
+export default function LotFirm({ draft, update, next, back, lookups }: StepProps) {
   const [gpsErr, setGpsErr] = useState('');
   const [busy, setBusy] = useState(false);
   if (!lookups?.districts.length) return <Banner tone="danger">Reference data is not loaded. Connect to the internet once, then reopen the app.</Banner>;
 
   const district = lookups.districts.find((d) => d.id === draft.districtId) ?? (lookups.districts.length === 1 ? lookups.districts[0] : undefined);
-  const a = home?.assignments.find((x) => x.districtId === district?.id);
   const bookings = (lookups.bookings ?? []).filter((booking) => booking.districtId === district?.id);
   const bookingGroups = (district?.manufacturers ?? []).map((manufacturer) => {
     const manufacturerBookings = bookings.filter((booking) => booking.manufacturerId === manufacturer.id);
@@ -37,17 +36,18 @@ export default function LotFirm({ draft, update, next, back, lookups, home }: St
     <>
       {lookups.districts.length > 1 && (
         <div><Label>District</Label>
-          <select className={inputCls} value={district?.id ?? ''} onChange={(e) => update({ districtId: Number(e.target.value) || undefined, manufacturerId: undefined })}>
+          <select className={inputCls} value={district?.id ?? ''} onChange={(e) => {
+            const districtId = Number(e.target.value) || undefined;
+            update({
+              districtId,
+              manufacturerId: undefined,
+              intimation: { ...draft.intimation, districtId, manufacturerId: undefined, manufacturerName: '' },
+            });
+          }}>
             <option value="">Select…</option>
             {lookups.districts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </div>
-      )}
-      {district && a && (
-        <Card>
-          <div className="text-xs text-slate-500">Your assignment</div>
-          <b>{district.name} ({a.manufacturers})</b>
-        </Card>
       )}
       {district && (
         <Card>
@@ -84,7 +84,20 @@ export default function LotFirm({ draft, update, next, back, lookups, home }: St
         </Card>
       )}
       <div><Label>Manufacturer (pre-qualified)</Label>
-        <select className={inputCls} disabled={!district} value={draft.manufacturerId ?? ''} onChange={(e) => update({ districtId: district?.id, manufacturerId: Number(e.target.value) || undefined })}>
+        <select className={inputCls} disabled={!district} value={draft.manufacturerId ?? ''} onChange={(e) => {
+          const manufacturerId = Number(e.target.value) || undefined;
+          const manufacturer = district?.manufacturers.find((item) => item.id === manufacturerId);
+          update({
+            districtId: district?.id,
+            manufacturerId,
+            intimation: {
+              ...draft.intimation,
+              districtId: district?.id,
+              manufacturerId,
+              manufacturerName: manufacturer?.name ?? '',
+            },
+          });
+        }}>
           <option value="">Select…</option>
           {district?.manufacturers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
@@ -100,7 +113,7 @@ export default function LotFirm({ draft, update, next, back, lookups, home }: St
           update({
             districtId: district?.id,
             lotSize,
-            eligibility: { ...draft.eligibility, eligibleMachines: lotSize },
+            eligibility: { ...draft.eligibility, eligibleMachines: lotSize, ineligibleMachines: lotSize == null ? undefined : 0 },
           });
         }}>
           <option value="">Select…</option>
@@ -110,7 +123,19 @@ export default function LotFirm({ draft, update, next, back, lookups, home }: St
       <SoftBtn onClick={capture} disabled={busy} className="w-full">{busy ? 'Getting GPS…' : 'Capture GPS location of Firm'}</SoftBtn>
       {draft.firmLat != null && <div className="text-xs text-slate-500">GPS: {draft.firmLat.toFixed(5)}, {draft.firmLng!.toFixed(5)}</div>}
       {gpsErr && <Banner tone="danger">{gpsErr}</Banner>}
-      <Actions onBack={back} onNext={() => { update({ districtId: district?.id }); next(); }} canNext={ready} />
+      <Actions onBack={back} onNext={() => {
+        const manufacturer = district?.manufacturers.find((item) => item.id === draft.manufacturerId);
+        update({
+          districtId: district?.id,
+          intimation: {
+            ...draft.intimation,
+            districtId: district?.id,
+            manufacturerId: draft.manufacturerId,
+            manufacturerName: manufacturer?.name ?? draft.intimation.manufacturerName,
+          },
+        });
+        next();
+      }} canNext={ready} />
     </>
   );
 }

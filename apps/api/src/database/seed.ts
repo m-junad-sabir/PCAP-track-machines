@@ -53,6 +53,42 @@ const DIC_ENGINEERS: [string, string, string[]][] = [
   ['dic14', 'Abid Ali', ['Bahawalpur']],
 ];
 const NAMES = ['Shahid Ali', 'Muhammad Bilal', 'Imran Khan', 'Ghulam Abbas', 'Rashid Mehmood', 'Tariq Hussain'];
+const QIC_MANUFACTURERS: Record<string, string[]> = {
+  Lahore: ['M/s Agro-Ten Khan and sons, Lahore.', 'M/s Al Inayat & Sons, Lahore.'],
+  Kasur: ['M/s R.K. Engineering Kasur.'],
+  Okara: [
+    'M/S Madina Zari Engineers Lahore Road, Okara.',
+    'M/S Ittefaq Zari Industry Lahore Road, Okara.',
+    'M/S New Faisal Zari Industry Okara.',
+    'M/S Sarwar Zarai Industry, Okara',
+    'M/S Rehman Agro Engineers, Lahore Road, Okara.',
+    'M/S Madina Zari Industry Depalpur, District Okara',
+    'M/S Usmania Zari Engineering, Okara.',
+  ],
+  Gujranwala: [
+    'M/s AH international, Noshehra Virkan. District Gujranwala',
+    'M/s Al Qasim Agri. Engg, Noshehra Virkan. District Gujranwala',
+    'M/s Bahawal Engg Kamokey. District Gujranwala',
+    'M/s Rania Construction, Noshehra Virkan. District Gujranwala',
+    'M/s Umar Agri. Industry, GT Road, District Gujranwala',
+  ],
+  Hafizabad: [
+    'M/s Noor Ahmad International Hafizabad.',
+    'M/s Saman Sarwar Zari Alat, Hafizabad.',
+    'M/s Prime Fazlia Hafizabad.',
+  ],
+  Sialkot: [
+    'M/s Cheema Agro services, Daska, District Sialkot',
+    'M/s New Afzal Agro center., Daska, District Sialkot',
+    'M/s MN Industry, Daska, District Sialkot',
+    'M/s Green land Engrs Daska, District Sialkot',
+    'M/s Sattar and Co., Daska, District Sialkot',
+    'M/s Super Hamdard Agro Engg Daska, District Sialkot',
+  ],
+  Faisalabad: ['M/s Amjad Brothers Faisalabad', 'M/s Supreme Agri Implements, Faisalabad'],
+  Vehari: ['M/s Niaz and sons Zari, Vehari'],
+  Multan: ['M/s Agri Tech Industries Private Limited, Multan'],
+};
 
 (async () => {
   const c = new Client({ connectionString: process.env.DATABASE_URL });
@@ -69,7 +105,7 @@ const NAMES = ['Shahid Ali', 'Muhammad Bilal', 'Imran Khan', 'Ghulam Abbas', 'Ra
   for (const r of (await c.query('SELECT id, name FROM districts')).rows) dist[r.name] = r.id;
 
   for (const [name] of DISTRICTS) {
-    const firms = name === 'Faisalabad' ? ['Amjad Brothers', 'Supreme Agri Implements'] : [`${name} Agro Works`, `${name} Farm Implements`];
+    const firms = QIC_MANUFACTURERS[name] ?? [`${name} Agro Works`, `${name} Farm Implements`];
     for (const f of firms)
       await c.query('INSERT INTO manufacturers (name, district_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [f, dist[name]]);
   }

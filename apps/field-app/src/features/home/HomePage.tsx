@@ -12,7 +12,7 @@ export function logout(nav: (p: string) => void) { session.clear(); nav('/'); }
 
 export function HomePage() {
   const nav = useNavigate();
-  const { home, offline, loading } = useFieldData();
+  const { home, lookups, offline, loading } = useFieldData();
   const [recs, setRecs] = useState<InspectionRec[]>([]);
   const [intimation, setIntimation] = useState(newDraft(uuid()).intimation);
   const refresh = useCallback(async () => setRecs(session.user ? await listInspections(session.user.id) : []), []);
@@ -26,17 +26,19 @@ export function HomePage() {
 
   const count = (s: string) => recs.filter((r) => r.syncStatus === s).length;
   const drafts = recs.filter((r) => r.syncStatus === 'draft');
+  const intimationDistrict = lookups?.districts.find((district) => district.id === intimation.districtId);
 
-  const letterReceivedInTime = !!intimation.letterDate && !!intimation.meetingDate
+  const inspectionDateValid = !!intimation.letterDate && !!intimation.meetingDate
     && (() => {
       const letter = new Date(`${intimation.letterDate}T00:00:00Z`).getTime();
       const meeting = new Date(`${intimation.meetingDate}T00:00:00Z`).getTime();
-      return meeting - letter >= 24 * 60 * 60 * 1000;
+      return meeting >= letter;
     })();
   const intimationReady = !!intimation.method
-    && letterReceivedInTime
+    && inspectionDateValid
+    && !!intimation.districtId
+    && !!intimation.manufacturerId
     && !!intimation.manufacturerName.trim()
-    && !!intimation.machineInspectionInfo.trim()
     && intimation.proofSent;
 
   async function startQic() {
@@ -44,6 +46,8 @@ export function HomePage() {
     const id = uuid();
     const draft = newDraft(id);
     draft.intimation = intimation;
+    draft.districtId = intimation.districtId;
+    draft.manufacturerId = intimation.manufacturerId;
     await saveInspection({
       id,
       ownerId: session.user.id,
@@ -56,7 +60,7 @@ export function HomePage() {
   }
 
   return (
-    <Shell title="QIC · Quality Inspection" right={<SoftBtn onClick={() => logout(nav)} className="!px-3 !py-1 text-xs">Logout</SoftBtn>}>
+    <Shell title="QIC · Quality Inspection" right={<SoftBtn onClick={() => logout(nav)} className="px-3! py-1! text-xs">Logout</SoftBtn>}>
       {offline && <Banner tone="warn">Offline: showing saved data. Inspections will upload when you are back online.</Banner>}
       <Card>
         <div className="text-xs text-slate-500">Signed in as</div>
@@ -87,31 +91,54 @@ export function HomePage() {
             </div>
           </div>
           <div>
-            <Label>Manufacturer</Label>
-            <input className={inputCls} value={intimation.manufacturerName}
-              placeholder="Manufacturer name"
-              onChange={(e) => setIntimation((v) => ({ ...v, manufacturerName: e.target.value }))} />
+            <Label>District</Label>
+            <select className={inputCls} value={intimation.districtId ?? ''}
+              disabled={!lookups?.districts.length}
+              onChange={(e) => setIntimation((v) => ({
+                ...v,
+                districtId: Number(e.target.value) || undefined,
+                manufacturerId: undefined,
+                manufacturerName: '',
+              }))}>
+              <option value="">Select district…</option>
+              {lookups?.districts.map((district) => (
+                <option key={district.id} value={district.id}>{district.name}</option>
+              ))}
+            </select>
           </div>
           <div>
-            <Label>Machine inspection information</Label>
-            <textarea className={inputCls} rows={3} value={intimation.machineInspectionInfo}
-              placeholder="Quantity, location, or other inspection details"
-              onChange={(e) => setIntimation((v) => ({ ...v, machineInspectionInfo: e.target.value }))} />
+            <Label>Pre-qualified manufacturer</Label>
+            <select className={inputCls} value={intimation.manufacturerId ?? ''}
+              disabled={!intimationDistrict?.manufacturers.length}
+              onChange={(e) => {
+                const manufacturerId = Number(e.target.value) || undefined;
+                const manufacturer = intimationDistrict?.manufacturers.find((item) => item.id === manufacturerId);
+                setIntimation((v) => ({
+                  ...v,
+                  manufacturerId,
+                  manufacturerName: manufacturer?.name ?? '',
+                }));
+              }}>
+              <option value="">Select manufacturer…</option>
+              {intimationDistrict?.manufacturers.map((manufacturer) => (
+                <option key={manufacturer.id} value={manufacturer.id}>{manufacturer.name}</option>
+              ))}
+            </select>
           </div>
           <label className="flex items-start gap-3 text-sm">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#1f4d3a]"
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand"
               checked={intimation.proofSent}
               onChange={(e) => setIntimation((v) => ({ ...v, proofSent: e.target.checked }))} />
             <span>Notice / proof sent to PM/TL</span>
           </label>
           <label className="flex items-start gap-3 text-sm">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#1f4d3a]"
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand"
               checked={intimation.inConvenerDivision}
               onChange={(e) => setIntimation((v) => ({ ...v, inConvenerDivision: e.target.checked }))} />
             <span>Manufacturer is in the convener's division</span>
           </label>
-          {!!intimation.letterDate && !!intimation.meetingDate && !letterReceivedInTime && (
-            <p className="text-sm font-semibold text-red-700">The intimation must be received at least one day before the meeting / inspection date.</p>
+          {!!intimation.letterDate && !!intimation.meetingDate && !inspectionDateValid && (
+            <p className="text-sm font-semibold text-red-700">The meeting / inspection date cannot be before the letter / notice date.</p>
           )}
         </div>
       </Card>
@@ -122,17 +149,10 @@ export function HomePage() {
           <div className="flex items-center justify-between">
             <span>Unfinished inspection · step {d.step + 1}/6</span>
             <span className="flex gap-2">
-              <SoftBtn onClick={() => nav(`/qic/new/${d.id}`)} className="!px-3 !py-1 text-xs">Resume</SoftBtn>
-              <SoftBtn onClick={async () => { if (confirm('Discard this draft?')) { await deleteInspection(d.id); void refresh(); } }} className="!px-3 !py-1 text-xs">Discard</SoftBtn>
+              <SoftBtn onClick={() => nav(`/qic/new/${d.id}`)} className="px-3! py-1! text-xs">Resume</SoftBtn>
+              <SoftBtn onClick={async () => { if (confirm('Discard this draft?')) { await deleteInspection(d.id); void refresh(); } }} className="px-3! py-1! text-xs">Discard</SoftBtn>
             </span>
           </div>
-        </Card>
-      ))}
-
-      <div className="text-xs font-semibold text-slate-500">Assignment details</div>
-      {home?.assignments.map((a) => (
-        <Card key={a.districtId}>
-          <b>{a.district}</b>
         </Card>
       ))}
 
@@ -140,7 +160,7 @@ export function HomePage() {
       <Card>
         <div className="flex items-center justify-between">
           <span>Synced {count('synced')} · Pending {count('pending')} · Failed {count('failed')}</span>
-          <SoftBtn onClick={async () => { await retryFailed(); void refresh(); }} className="!px-3 !py-1 text-xs">Sync now</SoftBtn>
+          <SoftBtn onClick={async () => { await retryFailed(); void refresh(); }} className="px-3! py-1! text-xs">Sync now</SoftBtn>
         </div>
         {recs.filter((r) => r.syncStatus === 'failed').map((r) => (
           <div key={r.id} className="mt-2 text-xs text-red-700">Failed: {r.error}</div>
@@ -153,7 +173,7 @@ export function HomePage() {
 export function ComingSoon({ name }: { name: string }) {
   const nav = useNavigate();
   return (
-    <Shell title={name} right={<SoftBtn onClick={() => logout(nav)} className="!px-3 !py-1 text-xs">Logout</SoftBtn>}>
+    <Shell title={name} right={<SoftBtn onClick={() => logout(nav)} className="px-3! py-1! text-xs">Logout</SoftBtn>}>
       <Banner tone="warn">{name} is built in the next phase. QIC is complete.</Banner>
     </Shell>
   );

@@ -212,4 +212,6 @@ relevant project configuration before starting PCAP.
   through the private-network firewall prompt.
 - **The phone shows a certificate warning:** this is expected for the local
   self-signed development certificate. Continue only when connecting to your
-  own d
+  own d  git config user.name "Syed Faiq Hashmi"
+  git config user.email "your-email@example.com"  git config user.name "Syed Faiq Hashmi"
+  git config user.email "your-email@example.com"

@@ -6,8 +6,10 @@ export default function Eligibility({ draft, update, next, back }: StepProps) {
   const set = (p: Partial<typeof e>) => update({ eligibility: { ...e, ...p } });
   const totalMachines = draft.lotSize ?? 0;
   const eligibleMachines = e.eligibleMachines ?? totalMachines;
-  const deferredMachines = totalMachines - eligibleMachines;
-  const validCount = Number.isInteger(eligibleMachines) && eligibleMachines > 0 && eligibleMachines <= totalMachines;
+  const ineligibleMachines = e.ineligibleMachines ?? Math.max(totalMachines - eligibleMachines, 0);
+  const validCount = Number.isInteger(eligibleMachines) && eligibleMachines > 0 && eligibleMachines <= totalMachines
+    && Number.isInteger(ineligibleMachines) && ineligibleMachines >= 0 && ineligibleMachines <= totalMachines
+    && eligibleMachines + ineligibleMachines === totalMachines;
   const checksPassed = e.uidPlate && e.punchedCode && e.tracker;
   const ok = validCount && checksPassed;
   return (
@@ -17,7 +19,7 @@ export default function Eligibility({ draft, update, next, back }: StepProps) {
       </p>
       <Card>
         <div className="flex items-center justify-between">
-          <span>Total machines in lot</span><b>{totalMachines || 'Select lot size first'}</b>
+          <span>Total lot offered</span><b>{totalMachines || 'Select lot size first'}</b>
         </div>
         <div className="mt-3">
           <Label>Machines eligible for inspection</Label>
@@ -29,11 +31,27 @@ export default function Eligibility({ draft, update, next, back }: StepProps) {
             step={1}
             disabled={!totalMachines}
             value={eligibleMachines}
-            onChange={(event) => set({ eligibleMachines: Number(event.target.value) })}
+            onChange={(event) => {
+              const count = Number(event.target.value);
+              set({ eligibleMachines: count, ineligibleMachines: totalMachines - count });
+            }}
           />
         </div>
-        <div className="mt-2 text-sm text-slate-600">
-          {Math.max(deferredMachines, 0)} machine(s) will be deferred.
+        <div className="mt-3">
+          <Label>Machines ineligible for inspection</Label>
+          <input
+            className={inputCls}
+            type="number"
+            min={0}
+            max={totalMachines || undefined}
+            step={1}
+            disabled={!totalMachines}
+            value={ineligibleMachines}
+            onChange={(event) => {
+              const count = Number(event.target.value);
+              set({ ineligibleMachines: count, eligibleMachines: totalMachines - count });
+            }}
+          />
         </div>
       </Card>
       <p className="text-sm font-semibold">Confirm that all machines counted as eligible pass these checks:</p>
@@ -42,13 +60,12 @@ export default function Eligibility({ draft, update, next, back }: StepProps) {
       <Check checked={e.tracker} onChange={(v) => set({ tracker: v })}>Tracking device is installed under the mast frame</Check>
       {ok ? (
         <Banner tone="ok">
-          {eligibleMachines} of {totalMachines} machines are eligible.
-          {deferredMachines > 0 ? ` ${deferredMachines} machine(s) are deferred; continue inspection with the eligible machines.` : ' All machines are eligible.'}
+          Total lot: {totalMachines} · Eligible: {eligibleMachines} · Ineligible: {ineligibleMachines}.
         </Banner>
       ) : (
         <Banner tone="danger">
           {!validCount
-            ? 'Enter an eligible machine count greater than zero and no more than the lot size.'
+            ? 'Enter whole-number eligible and ineligible counts that add up to the total lot. At least one machine must be eligible.'
             : 'Complete all eligibility checks for the machines counted as eligible.'}
         </Banner>
       )}

@@ -1,4 +1,4 @@
-import type { HomeData, Lookups, QicDraft } from '../../lib/types';
+import type { Lookups, QicDraft } from '../../lib/types';
 
 export interface StepProps {
   draft: QicDraft;
@@ -6,6 +6,5 @@ export interface StepProps {
   next: () => void;
   back: () => void;
   lookups?: Lookups;
-  home?: HomeData;
   submit: () => Promise<void>;
 }

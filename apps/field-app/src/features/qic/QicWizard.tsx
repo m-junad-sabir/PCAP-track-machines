@@ -11,6 +11,7 @@ import CertCheck from './steps/CertCheck';
 import Eligibility from './steps/Eligibility';
 import LotFirm from './steps/LotFirm';
 import Photos from './steps/Photos';
+import ReviewReport from './steps/ReviewReport';
 import SignOff from './steps/SignOff';
 import Worksheet from './steps/Worksheet';
 import type { StepProps } from './stepProps';
@@ -24,9 +25,10 @@ const STEPS: [string, (p: StepProps) => JSX.Element][] = [
 export default function QicWizard() {
   const { id = '' } = useParams();
   const nav = useNavigate();
-  const { home, lookups } = useFieldData();
+  const { lookups } = useFieldData();
   const [draft, setDraft] = useState<QicDraft>();
   const [step, setStep] = useState(0);
+  const [reviewing, setReviewing] = useState(false);
   const loaded = useRef(false);
 
   useEffect(() => {
@@ -55,6 +57,11 @@ export default function QicWizard() {
     nav('/qic', { replace: true });
   }
 
+  function editStep(n: number) {
+    setReviewing(false);
+    go(n);
+  }
+
   function deferLot() {
     if (!confirm('Information mismatch: defer the complete lot?')) return;
     update({ signoff: { ...draft!.signoff, decision: 'defer' } });
@@ -63,14 +70,20 @@ export default function QicWizard() {
 
   const [title, Step] = STEPS[step];
   return (
-    <Shell title="QIC · at manufacturer" right={<SoftBtn onClick={() => logout(nav)} className="!px-3 !py-1 text-xs">Logout</SoftBtn>}>
+    <Shell title="QIC · at manufacturer" right={<SoftBtn onClick={() => logout(nav)} className="px-3! py-1! text-xs">Logout</SoftBtn>}>
       <div className="flex gap-1">{STEPS.map((_, i) => <div key={i} className={`h-1 flex-1 rounded ${i <= step ? 'bg-brand' : 'bg-slate-200'}`} />)}</div>
       <div className="flex items-start justify-between gap-2">
-        <h2 className="font-semibold">{step + 1}/6 {title}</h2>
+        <h2 className="font-semibold">{reviewing ? 'Review report' : `${step + 1}/6 ${title}`}</h2>
       </div>
-      <Step draft={draft} update={update} lookups={lookups} home={home} submit={submit}
-        next={() => go(Math.min(step + 1, 5))} back={() => (step === 0 ? nav('/qic') : go(step - 1))} />
-      {step < 5 && (
+      {reviewing ? (
+        <ReviewReport draft={draft} update={update} lookups={lookups} submit={submit}
+          next={() => setReviewing(false)} back={() => setReviewing(false)} onEdit={editStep} />
+      ) : (
+        <Step draft={draft} update={update} lookups={lookups}
+          submit={step === 5 ? async () => setReviewing(true) : submit}
+          next={() => go(Math.min(step + 1, 5))} back={() => (step === 0 ? nav('/qic') : go(step - 1))} />
+      )}
+      {!reviewing && step < 5 && (
         <button onClick={deferLot} className="w-full rounded-lg border border-red-300 bg-danger px-3 py-2.5 text-sm font-semibold text-red-700">
           ⚠ Information mismatch: defer complete lot
         </button>

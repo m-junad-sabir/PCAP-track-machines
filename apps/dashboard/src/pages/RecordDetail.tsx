@@ -26,9 +26,9 @@ export default function RecordDetail() {
   const certificateImages = d.attachments.filter((a: any) => a.kind === 'certificate');
   const mism = Object.entries(d.certCheck ?? {}).filter(([, v]) => v !== 'match');
   const eligibleMachines = d.eligibility?.eligibleMachines ?? d.lotSize;
-  const deferredMachines = d.lotSize == null || eligibleMachines == null
+  const ineligibleMachines = d.eligibility?.ineligibleMachines ?? (d.lotSize == null || eligibleMachines == null
     ? null
-    : Math.max(d.lotSize - eligibleMachines, 0);
+    : Math.max(d.lotSize - eligibleMachines, 0));
   const Row = ({ k, v }: { k: string; v: any }) => <div className="flex justify-between border-b py-1 text-sm"><span className="text-slate-500">{k}</span><span>{v ?? '—'}</span></div>;
 
   return (
@@ -42,15 +42,14 @@ export default function RecordDetail() {
         <section className="rounded-lg bg-white p-4 shadow-sm">
           <div className="mb-2 flex items-center gap-2"><h2 className="font-semibold">{d.manufacturer}</h2><Badge v={d.decision} label={d.decision} /><Badge v={d.status} /></div>
           <Row k="Engineer" v={d.engineer} /><Row k="District / division" v={`${d.district} / ${d.division}`} /><Row k="Submitted" v={fmt(d.submittedAt)} />
-          <Row k="Total machines" v={d.lotSize} />
+          <Row k="Total lot offered" v={d.lotSize} />
           <Row k="Eligible machines" v={eligibleMachines} />
-          <Row k="Deferred machines" v={deferredMachines} />
+          <Row k="Ineligible machines" v={ineligibleMachines} />
           <Row k="QIC certificate #" v={d.certificateNo} />
           <Row k="Intimation" v={d.intimation?.method} />
           <Row k="Letter / notice date" v={d.intimation?.letterDate} />
           <Row k="Meeting / inspection date" v={d.intimation?.meetingDate} />
           <Row k="Intimation manufacturer" v={d.intimation?.manufacturerName} />
-          <Row k="Machine inspection information" v={d.intimation?.machineInspectionInfo} />
           <Row k="Firm GPS" v={d.lat != null ? `${d.lat.toFixed(5)}, ${d.lng.toFixed(5)}` : null} />
           <Row k="Inside district boundary" v={d.insideDistrict == null ? 'not checked (no boundary loaded)' : d.insideDistrict ? 'Yes' : 'NO — outside district'} />
           {d.signoff?.deferReason && <Row k="Defer reason" v={d.signoff.deferReason} />}
@@ -89,7 +88,7 @@ export default function RecordDetail() {
           <div className="grid gap-3 md:grid-cols-2">
             {certificateImages.map((image: any) => (
               <figure key={image.id}>
-                <AuthImg id={image.id} alt="Uploaded QIC certificate" className="max-h-[32rem] w-full rounded border border-slate-200 object-contain" />
+                <AuthImg id={image.id} alt="Uploaded QIC certificate" className="max-h-128 w-full rounded border border-slate-200 object-contain" />
                 <figcaption className="mt-1 text-xs text-slate-500">Certificate image uploaded by the field engineer</figcaption>
               </figure>
             ))}
