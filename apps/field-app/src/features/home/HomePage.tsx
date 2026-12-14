@@ -40,6 +40,8 @@ export function HomePage() {
     && !!intimation.manufacturerId
     && !!intimation.manufacturerName.trim()
     && intimation.proofSent;
+  const fullName = home?.user.fullName ?? session.user?.fullName ?? '';
+  const initials = fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 
   async function startQic() {
     if (!session.user || !intimationReady) return;
@@ -62,9 +64,15 @@ export function HomePage() {
   return (
     <Shell title="QIC · Quality Inspection" right={<SoftBtn onClick={() => logout(nav)} className="px-3! py-1! text-xs">Logout</SoftBtn>}>
       {offline && <Banner tone="warn">Offline: showing saved data. Inspections will upload when you are back online.</Banner>}
-      <Card>
-        <div className="text-xs text-slate-500">Signed in as</div>
-        <b>{home?.user.fullName ?? session.user?.fullName}</b> · {session.user?.username}
+      <Card className="flex items-center gap-3 bg-gradient-to-br from-white to-brand-light/60">
+        <div aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand text-base font-extrabold text-white shadow-sm">
+          {initials || 'PC'}
+        </div>
+        <div className="min-w-0">
+          <div className="text-xs font-medium text-slate-500">Welcome back</div>
+          <b className="block truncate">{fullName}</b>
+          <span className="text-xs text-slate-500">@{session.user?.username}</span>
+        </div>
       </Card>
       <Card>
         <div className="mb-3 font-semibold">QIC intimation details</div>
@@ -125,20 +133,20 @@ export function HomePage() {
               ))}
             </select>
           </div>
-          <label className="flex items-start gap-3 text-sm">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand"
+          <label className={`flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 text-sm ${intimation.proofSent ? 'border-brand/30 bg-brand-light' : 'border-line bg-white'}`}>
+            <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-brand"
               checked={intimation.proofSent}
               onChange={(e) => setIntimation((v) => ({ ...v, proofSent: e.target.checked }))} />
             <span>Notice / proof sent to PM/TL</span>
           </label>
-          <label className="flex items-start gap-3 text-sm">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand"
+          <label className={`flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 text-sm ${intimation.inConvenerDivision ? 'border-brand/30 bg-brand-light' : 'border-line bg-white'}`}>
+            <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-brand"
               checked={intimation.inConvenerDivision}
               onChange={(e) => setIntimation((v) => ({ ...v, inConvenerDivision: e.target.checked }))} />
             <span>Manufacturer is in the convener's division</span>
           </label>
           {!!intimation.letterDate && !!intimation.meetingDate && !inspectionDateValid && (
-            <p className="text-sm font-semibold text-red-700">The meeting / inspection date cannot be before the letter / notice date.</p>
+            <Banner tone="danger">The meeting / inspection date cannot be before the letter / notice date.</Banner>
           )}
         </div>
       </Card>
@@ -156,14 +164,29 @@ export function HomePage() {
         </Card>
       ))}
 
-      <div className="text-xs font-semibold text-slate-500">Upload status</div>
       <Card>
-        <div className="flex items-center justify-between">
-          <span>Synced {count('synced')} · Pending {count('pending')} · Failed {count('failed')}</span>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div>
+            <h2 className="font-bold">Upload status</h2>
+            <p className="text-xs text-slate-500">Inspection records on this device</p>
+          </div>
           <SoftBtn onClick={async () => { await retryFailed(); void refresh(); }} className="px-3! py-1! text-xs">Sync now</SoftBtn>
         </div>
+        <div className="grid grid-cols-3 gap-2">
+          {([
+            { label: 'Synced', value: count('synced'), icon: '✓', color: 'text-brand bg-brand-light' },
+            { label: 'Pending', value: count('pending'), icon: '↑', color: 'text-brand-blue bg-blue-50' },
+            { label: 'Failed', value: count('failed'), icon: '!', color: 'text-red-700 bg-red-50' },
+          ]).map((item) => (
+            <div key={item.label} className="rounded-xl border border-line bg-page p-2.5 text-center">
+              <span aria-hidden="true" className={`mx-auto mb-1 grid h-8 w-8 place-items-center rounded-full text-sm font-extrabold ${item.color}`}>{item.icon}</span>
+              <b className="block text-lg leading-tight">{item.value}</b>
+              <span className="text-[11px] font-medium text-slate-500">{item.label}</span>
+            </div>
+          ))}
+        </div>
         {recs.filter((r) => r.syncStatus === 'failed').map((r) => (
-          <div key={r.id} className="mt-2 text-xs text-red-700">Failed: {r.error}</div>
+          <div key={r.id} className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">Failed: {r.error}</div>
         ))}
       </Card>
     </Shell>

@@ -36,11 +36,11 @@ export default function Worksheet({ draft, next, back }: StepProps) {
         <Card key={f.key}>
           <div className="mb-1 flex items-center justify-between text-xs text-slate-500">
             <span>Worksheet page {i + 1} of {files.length}</span>
-            <button className="text-red-700" onClick={async () => { await deleteFile(f.key); await reload(); }}>Remove</button>
+            <button className="min-h-11 px-2 font-semibold text-red-700" onClick={async () => { await deleteFile(f.key); await reload(); }}>Remove</button>
           </div>
           {f.blob.type === 'application/pdf'
-            ? <a href={urls[i]} target="_blank" rel="noreferrer" className="block rounded border border-slate-200 p-3 text-center text-brand underline">Open worksheet PDF</a>
-            : <img src={urls[i]} alt={`Worksheet page ${i + 1}`} className="w-full rounded border border-slate-200" />}
+            ? <a href={urls[i]} target="_blank" rel="noreferrer" className="block rounded-xl border border-line p-3 text-center text-brand underline">Open worksheet PDF</a>
+            : <img src={urls[i]} alt={`Worksheet page ${i + 1}`} className="w-full rounded-xl border border-line" />}
         </Card>
       ))}
       <Banner tone="warn">The admin can view and download these images from the MIS portal.</Banner>

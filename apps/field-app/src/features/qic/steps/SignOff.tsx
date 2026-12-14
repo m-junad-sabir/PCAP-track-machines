@@ -32,13 +32,13 @@ export default function SignOff({ draft, update, back, submit }: StepProps) {
         <div className="grid grid-cols-2 gap-2">
           {(['pass', 'defer'] as const).map((d) => (
             <button key={d} onClick={() => set({ decision: d })}
-              className={`rounded-lg border py-2.5 text-sm capitalize ${s.decision === d ? 'border-brand bg-brand-light font-semibold' : 'border-slate-300'}`}>{d}</button>
+              className={`min-h-12 rounded-xl border text-sm capitalize ${s.decision === d ? 'border-brand/40 bg-brand-light font-bold text-brand' : 'border-line bg-white'}`}>{d}</button>
           ))}
         </div>
       </div>
       {pass && (
         <>
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+          <div className="rounded-xl border border-line bg-page p-3 text-sm">
             Inspection covers <b>{eligibleMachines} of {totalMachines}</b> machines.
             {ineligibleMachines > 0 && <> The other <b>{ineligibleMachines}</b> machine(s) are ineligible and deferred.</>}
           </div>

@@ -71,14 +71,14 @@ export default function CertCheck({ draft, next, back }: StepProps) {
               <span>Certificate image saved on this device</span>
               <button
                 type="button"
-                className="text-red-700"
+                className="min-h-11 px-2 font-semibold text-red-700"
                 disabled={uploading}
                 onClick={() => void removeCertificateImage()}
               >
                 Remove
               </button>
             </div>
-            {preview && <img src={preview} alt="Uploaded QIC certificate" className="max-h-80 w-full rounded border border-slate-200 object-contain" />}
+            {preview && <img src={preview} alt="Uploaded QIC certificate" className="max-h-80 w-full rounded-xl border border-line object-contain" />}
           </div>
         ) : (
           <Banner tone="warn">Upload or take a certificate image to continue.</Banner>

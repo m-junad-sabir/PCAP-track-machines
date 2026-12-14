@@ -10,8 +10,11 @@ export default defineConfig({
     react(), tailwindcss(), basicSsl(),
     VitePWA({
       registerType: 'autoUpdate',
-      manifest: { name: 'PCAP Field App', short_name: 'PCAP', theme_color: '#1f4d3a', background_color: '#ffffff', display: 'standalone', start_url: '/' },
-      workbox: { navigateFallbackDenylist: [/^\/api/] },
+      manifest: { name: 'PCAP Field App', short_name: 'PCAP', theme_color: '#008045', background_color: '#f6f9f7', display: 'standalone', start_url: '/' },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2,jpg,jpeg}'],
+        navigateFallbackDenylist: [/^\/api/],
+      },
     }),
   ],
   server: { host: true, port: 5173, proxy: { '/api': 'http://localhost:3000' } },

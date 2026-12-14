@@ -61,7 +61,7 @@ export default function LotFirm({ draft, update, next, back, lookups }: StepProp
           <div className="mb-2 font-semibold">Machine bookings · {district.name}</div>
           {!bookings.length && <p className="mb-2 text-sm text-slate-500">No machine bookings are recorded for this district.</p>}
           {bookingGroups.map((group) => (
-            <details key={group.manufacturer} className="border-t py-2 first:border-0">
+            <details key={group.manufacturer} className="border-t border-line py-2 first:border-0">
               <summary className="cursor-pointer text-sm font-semibold">
                 {group.manufacturer} · {group.machines} booked machines · {group.bookings.length} booking records
               </summary>
@@ -70,7 +70,7 @@ export default function LotFirm({ draft, update, next, back, lookups }: StepProp
                 <table className="w-full text-xs">
                   <thead><tr className="text-left text-slate-500"><th className="pr-2">Farmer</th><th className="pr-2">CNIC</th><th className="pr-2">Machines</th><th>Status</th></tr></thead>
                   <tbody>{group.bookings.map((booking) => (
-                    <tr key={booking.id} className="border-t">
+                    <tr key={booking.id} className="border-t border-line">
                       <td className="pr-2 py-1">{booking.farmerName}</td>
                       <td className="pr-2 py-1">{booking.farmerCnic}</td>
                       <td className="pr-2 py-1">{booking.machineQuantity}</td>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Shell, SoftBtn } from '../../components/ui';
+import { Shell, SoftBtn, StepHeader } from '../../components/ui';
 import { session } from '../../lib/api';
 import { getInspection, saveInspection } from '../../lib/db';
 import { syncAll } from '../../lib/sync';
@@ -71,10 +71,7 @@ export default function QicWizard() {
   const [title, Step] = STEPS[step];
   return (
     <Shell title="QIC · at manufacturer" right={<SoftBtn onClick={() => logout(nav)} className="px-3! py-1! text-xs">Logout</SoftBtn>}>
-      <div className="flex gap-1">{STEPS.map((_, i) => <div key={i} className={`h-1 flex-1 rounded ${i <= step ? 'bg-brand' : 'bg-slate-200'}`} />)}</div>
-      <div className="flex items-start justify-between gap-2">
-        <h2 className="font-semibold">{reviewing ? 'Review report' : `${step + 1}/6 ${title}`}</h2>
-      </div>
+      <StepHeader step={step} total={STEPS.length} title={reviewing ? 'Review report' : title} />
       {reviewing ? (
         <ReviewReport draft={draft} update={update} lookups={lookups} submit={submit}
           next={() => setReviewing(false)} back={() => setReviewing(false)} onEdit={editStep} />
@@ -84,7 +81,7 @@ export default function QicWizard() {
           next={() => go(Math.min(step + 1, 5))} back={() => (step === 0 ? nav('/qic') : go(step - 1))} />
       )}
       {!reviewing && step < 5 && (
-        <button onClick={deferLot} className="w-full rounded-lg border border-red-300 bg-danger px-3 py-2.5 text-sm font-semibold text-red-700">
+        <button onClick={deferLot} className="min-h-12 w-full rounded-xl border-l-4 border-red-600 bg-danger px-3 py-2.5 text-sm font-semibold text-red-800 shadow-sm">
           ⚠ Information mismatch: defer complete lot
         </button>
       )}

@@ -210,7 +210,7 @@ export default function ReviewReport({ draft, update, lookups, submit, back, onE
           <span>QIC certificate</span><EditButton onClick={() => onEdit(3)} />
         </div>
         {certificates[0]
-          ? <img src={urlFor(certificates[0].key)} alt="QIC certificate" className="max-h-80 w-full rounded border border-slate-200 object-contain" />
+          ? <img src={urlFor(certificates[0].key)} alt="QIC certificate" className="max-h-80 w-full rounded-xl border border-line object-contain" />
           : <p className="text-slate-500">No certificate image attached.</p>}
       </Card>
 
@@ -221,7 +221,7 @@ export default function ReviewReport({ draft, update, lookups, submit, back, onE
         {photos.map((file) => (
           <div key={file.key} className="border-t py-2 first:border-0">
             <div className="mb-1 text-xs font-medium">{file.slot}. {PHOTO_SLOTS[file.slot - 1]}</div>
-            <img src={urlFor(file.key)} alt={PHOTO_SLOTS[file.slot - 1]} className="max-h-64 w-full rounded border border-slate-200 object-contain" />
+            <img src={urlFor(file.key)} alt={PHOTO_SLOTS[file.slot - 1]} className="max-h-64 w-full rounded-xl border border-line object-contain" />
             <div className="mt-1 text-xs text-slate-500">
               GPS: {file.lat?.toFixed(5) ?? 'Unavailable'}, {file.lng?.toFixed(5) ?? 'Unavailable'} · {new Date(file.capturedAt).toLocaleString()}
             </div>
