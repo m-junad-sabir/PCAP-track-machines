@@ -1,6 +1,6 @@
 const QIC_STEPS = [
   'Lot and firm', 'Eligibility gate', 'Worksheet for compliance of approval technical specification',
-  'QIC certificate image', 'Geo-tagged photos', 'Sign-off',
+  'QIC certificate image', 'Inspection photos', 'Sign-off',
 ];
 const DIC_STEPS = [
   'Intimation', 'Verification header', 'Tamper gate', 'Chain of custody',

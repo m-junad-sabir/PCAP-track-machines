@@ -1,13 +1,9 @@
-import { useState } from 'react';
-import { Actions, Banner, Card, inputCls, Label, SoftBtn } from '../../../components/ui';
-import { getPosition } from '../../../lib/gps';
+import { Actions, Banner, Card, inputCls, Label } from '../../../components/ui';
 import { LOT_SIZES } from '../../../lib/types';
 import type { Booking } from '../../../lib/types';
 import type { StepProps } from '../stepProps';
 
 export default function LotFirm({ draft, update, next, back, lookups }: StepProps) {
-  const [gpsErr, setGpsErr] = useState('');
-  const [busy, setBusy] = useState(false);
   if (!lookups?.districts.length) return <Banner tone="danger">Reference data is not loaded. Connect to the internet once, then reopen the app.</Banner>;
 
   const district = lookups.districts.find((d) => d.id === draft.districtId) ?? (lookups.districts.length === 1 ? lookups.districts[0] : undefined);
@@ -23,14 +19,10 @@ export default function LotFirm({ draft, update, next, back, lookups }: StepProp
       ),
     };
   });
-  const ready = !!district && !!draft.manufacturerId && !!draft.lotSize && draft.firmLat != null;
-
-  async function capture() {
-    setBusy(true); setGpsErr('');
-    try { const p = await getPosition(); update({ firmLat: p.lat, firmLng: p.lng }); }
-    catch (e) { setGpsErr((e as Error).message); }
-    finally { setBusy(false); }
-  }
+  const validLocation = draft.firmLat != null && draft.firmLng != null
+    && Number.isFinite(draft.firmLat) && draft.firmLat >= -90 && draft.firmLat <= 90
+    && Number.isFinite(draft.firmLng) && draft.firmLng >= -180 && draft.firmLng <= 180;
+  const ready = !!district && !!draft.manufacturerId && !!draft.lotSize && validLocation;
 
   return (
     <>
@@ -120,9 +112,42 @@ export default function LotFirm({ draft, update, next, back, lookups }: StepProp
           {LOT_SIZES.map((n) => <option key={n}>{n}</option>)}
         </select>
       </div>
-      <SoftBtn onClick={capture} disabled={busy} className="w-full">{busy ? 'Getting GPS…' : 'Capture GPS location of Firm'}</SoftBtn>
-      {draft.firmLat != null && <div className="text-xs text-slate-500">GPS: {draft.firmLat.toFixed(5)}, {draft.firmLng!.toFixed(5)}</div>}
-      {gpsErr && <Banner tone="danger">{gpsErr}</Banner>}
+      <Card>
+        <div className="mb-2 font-semibold">Firm location</div>
+        <p className="mb-3 text-xs text-slate-500">Enter the firm’s coordinates manually in decimal degrees.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <Label>Latitude</Label>
+            <input
+              className={inputCls}
+              type="number"
+              inputMode="decimal"
+              min="-90"
+              max="90"
+              step="any"
+              value={draft.firmLat ?? ''}
+              onChange={(e) => update({ firmLat: e.target.value === '' ? undefined : Number(e.target.value) })}
+              placeholder="-90 to 90"
+              aria-label="Firm latitude"
+            />
+          </div>
+          <div>
+            <Label>Longitude</Label>
+            <input
+              className={inputCls}
+              type="number"
+              inputMode="decimal"
+              min="-180"
+              max="180"
+              step="any"
+              value={draft.firmLng ?? ''}
+              onChange={(e) => update({ firmLng: e.target.value === '' ? undefined : Number(e.target.value) })}
+              placeholder="-180 to 180"
+              aria-label="Firm longitude"
+            />
+          </div>
+        </div>
+      </Card>
       <Actions onBack={back} onNext={() => {
         const manufacturer = district?.manufacturers.find((item) => item.id === draft.manufacturerId);
         update({

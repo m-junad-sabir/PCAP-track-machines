@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Shell, inputCls, Label, PrimaryBtn, SoftBtn, Banner } from '../../components/ui';
 import { ActivityThumb, PhotoMosaic, PhotoStrip } from '../../components/art';
@@ -56,10 +56,22 @@ export function LoginPage() {
   const info = ACTIVITIES.find((a) => a.code === activity) ?? ACTIVITIES[0];
   const nav = useNavigate();
   const [username, setU] = useState('');
+  const [engineers, setEngineers] = useState<{ username: string; fullName: string; activities: string[] }[]>([]);
+  const [rosterError, setRosterError] = useState('');
+  const [loadingEngineers, setLoadingEngineers] = useState(true);
   const [password, setP] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api<{ username: string; fullName: string; activities: string[] }[]>('/auth/field-engineers')
+      .then(setEngineers)
+      .catch((e: Error) => setRosterError(e.message))
+      .finally(() => setLoadingEngineers(false));
+  }, []);
+
+  const activityEngineers = engineers.filter((engineer) => engineer.activities.includes(info.code));
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -86,15 +98,22 @@ export function LoginPage() {
         <section className="flex-1 rounded-t-[28px] border-t border-line bg-page px-3 pt-5">
           <form onSubmit={submit} className="space-y-2.5 rounded-2xl border border-line bg-white p-4 shadow-[0_3px_12px_rgba(21,62,43,0.06)]">
             <div>
-              <Label>Username</Label>
+              <label htmlFor="field-engineer" className="mb-1.5 block text-xs font-semibold text-slate-600">Field engineer</label>
               <div className="relative">
-                <input className={`${inputCls} pl-10`} value={username} autoCapitalize="none" onChange={(e) => setU(e.target.value)} />
+                <select id="field-engineer" className={`${inputCls} pl-10`} value={username} onChange={(e) => setU(e.target.value)} required disabled={loadingEngineers || !!rosterError}>
+                  <option value="">{loadingEngineers ? 'Loading field engineers…' : 'Select your name'}</option>
+                  {activityEngineers.map((engineer) => (
+                    <option key={engineer.username} value={engineer.username}>{engineer.fullName} ({engineer.username})</option>
+                  ))}
+                </select>
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 fill-none stroke-brand stroke-2">
                   <circle cx="12" cy="8" r="3.25" />
                   <path d="M5.5 20v-1.5a6.5 6.5 0 0113 0V20" />
                 </svg>
               </div>
             </div>
+            {rosterError && <Banner tone="danger">Unable to load field engineers: {rosterError}</Banner>}
+            {!loadingEngineers && !rosterError && activityEngineers.length === 0 && <Banner tone="warn">No field engineers are assigned to this activity.</Banner>}
             <div>
               <Label>Password</Label>
               <div className="relative">

@@ -49,9 +49,11 @@ export class FieldController {
         ORDER BY b.district_id, m.name, b.farmer_name, b.id`,
       [u.sub],
     );
+    const certificateDistricts = await this.db.query('SELECT id, name FROM districts ORDER BY name');
     return {
       districts,
       bookings,
+      certificateDistricts,
     };
   }
 }

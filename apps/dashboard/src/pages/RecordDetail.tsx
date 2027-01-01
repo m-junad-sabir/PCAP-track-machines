@@ -45,7 +45,11 @@ export default function RecordDetail() {
           <Row k="Total lot offered" v={d.lotSize} />
           <Row k="Eligible machines" v={eligibleMachines} />
           <Row k="Ineligible machines" v={ineligibleMachines} />
-          <Row k="QIC certificate #" v={d.certificateNo} />
+          {d.districtCertificates?.length
+            ? d.districtCertificates.map((entry: any) => (
+              <Row key={entry.districtId} k={`QIC certificate · ${entry.district}`} v={entry.certificateNo} />
+            ))
+            : <Row k="QIC certificate #" v={d.certificateNo} />}
           <Row k="Intimation" v={d.intimation?.method} />
           <Row k="Letter / notice date" v={d.intimation?.letterDate} />
           <Row k="Meeting / inspection date" v={d.intimation?.meetingDate} />
@@ -83,7 +87,7 @@ export default function RecordDetail() {
         </section>
       </div>
       <section className="rounded-lg bg-white p-4 shadow-sm">
-        <h2 className="mb-2 font-semibold">Uploaded QIC certificate image</h2>
+        <h2 className="mb-2 font-semibold">Uploaded QIC certificate images ({certificateImages.length})</h2>
         {certificateImages.length ? (
           <div className="grid gap-3 md:grid-cols-2">
             {certificateImages.map((image: any) => (
@@ -96,13 +100,21 @@ export default function RecordDetail() {
         ) : <p className="text-sm text-slate-500">No certificate image was uploaded.</p>}
       </section>
       <section className="rounded-lg bg-white p-4 shadow-sm">
-        <h2 className="mb-2 font-semibold">Geo-tagged photos ({photos.length}/8)</h2>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {photos.map((p: any) => (
-            <figure key={p.id}><AuthImg id={p.id} alt={PHOTO_LABELS[p.slot - 1]} className="h-40 w-full rounded object-cover" />
-              <figcaption className="mt-1 text-xs"><b>{p.slot}.</b> {PHOTO_LABELS[p.slot - 1]}<br /><span className="text-slate-500">{p.lat?.toFixed(5)}, {p.lng?.toFixed(5)}</span></figcaption></figure>
-          ))}
-        </div>
+        <h2 className="mb-2 font-semibold">Inspection photos · {Math.ceil(photos.length / 8)} machine set(s), 8 per machine</h2>
+        {Array.from({ length: Math.ceil(photos.length / 8) }, (_, machineIndex) => (
+          <div key={machineIndex} className="mb-4">
+            <h3 className="mb-2 text-sm font-semibold">Machine {machineIndex + 1}</h3>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              {photos.filter((p: any) => Math.floor((p.slot - 1) / 8) === machineIndex).map((p: any) => {
+                const photoIndex = (p.slot - 1) % 8;
+                return (
+                  <figure key={p.id}><AuthImg id={p.id} alt={PHOTO_LABELS[photoIndex]} className="h-40 w-full rounded object-cover" />
+                    <figcaption className="mt-1 text-xs"><b>{photoIndex + 1}.</b> {PHOTO_LABELS[photoIndex]}<br /><span className="text-slate-500">Firm location: {p.lat?.toFixed(5)}, {p.lng?.toFixed(5)}</span></figcaption></figure>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </section>
       <section className="rounded-lg bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-semibold">Technical worksheet ({sheets.length} page{sheets.length === 1 ? '' : 's'})</h2>

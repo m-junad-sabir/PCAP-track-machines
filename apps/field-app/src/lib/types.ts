@@ -3,6 +3,7 @@ export interface QicDraft {
   districtId?: number;
   manufacturerId?: number;
   lotSize?: number;
+  photoSets?: number;
   firmLat?: number;
   firmLng?: number;
   intimation: {
@@ -19,10 +20,31 @@ export interface QicDraft {
   signoff: {
     decision?: 'pass' | 'defer';
     certificateNo: string;
+    districtCertificates: DistrictCertificate[];
     deferReason: string;
     checks: { intimation: boolean; worksheet: boolean; machines: boolean; uidSigned: boolean; photos: boolean };
   };
   createdAt: string;
+}
+
+export interface DistrictCertificate {
+  districtId?: number;
+  certificateNo: string;
+}
+
+export function getDistrictCertificates(
+  entries: DistrictCertificate[] | undefined,
+  primaryDistrictId: number | undefined,
+  certificateNo: string,
+): DistrictCertificate[] {
+  return entries?.length ? entries : [{ districtId: primaryDistrictId, certificateNo }];
+}
+
+export function districtCertificatesComplete(entries: DistrictCertificate[]) {
+  const districtIds = entries.map((entry) => entry.districtId);
+  return entries.length > 0
+    && entries.every((entry) => Number.isInteger(entry.districtId) && !!entry.certificateNo.trim())
+    && new Set(districtIds).size === entries.length;
 }
 
 export interface Manufacturer { id: number; name: string }
@@ -32,7 +54,11 @@ export interface Booking {
   farmerName: string; farmerCnic: string; machineQuantity: number;
   status: 'booked' | 'allocated' | 'delivered' | 'cancelled';
 }
-export interface Lookups { districts: DistrictInfo[]; bookings?: Booking[] }
+export interface Lookups {
+  districts: DistrictInfo[];
+  certificateDistricts?: { id: number; name: string }[];
+  bookings?: Booking[];
+}
 export interface Assignment {
   districtId: number; district: string; machineType: string; totalMachines: number;
   manufacturers: number; done: number; toBeDone: number;
@@ -46,14 +72,32 @@ export const LOT_SIZES = [25, 50, 75, 100];
 
 export const PHOTO_SLOTS = [
   'Sign board of manufacturing firm',
-  'Machine with tracker under mast frame (nobody beside it)',
+  'Machine (Preferably no one standing beside it)',
   'UID plate with FE signature',
   'Punched 7-digit code',
   'Decoded UID-plate QR (farmer, father, CNIC, mobile, implement, firm, district)',
   'Decoded tracker QR (farmer, CNIC, implement)',
   'Decoded tracker QR (location + lat/long of firm)',
-  'QIC members with manufacturer, in front of machine',
+  'QIC members with Representative of firm.',
 ];
+
+export const PHOTOS_PER_MACHINE = PHOTO_SLOTS.length;
+
+export function getPhotoSetCount(requested: number | undefined, photos: { slot: number }[]) {
+  const highestSlot = Math.max(0, ...photos.map((photo) => photo.slot));
+  return Math.max(1, requested ?? 1, Math.ceil(highestSlot / PHOTOS_PER_MACHINE));
+}
+
+export function photoSetsComplete(setCount: number, photos: { slot: number }[]) {
+  if (photos.length !== setCount * PHOTOS_PER_MACHINE) return false;
+  const slots = new Set(photos.map((photo) => photo.slot));
+  return Array.from({ length: setCount * PHOTOS_PER_MACHINE }, (_, index) => index + 1)
+    .every((slot) => slots.has(slot));
+}
+
+export function photoLabelForSlot(slot: number) {
+  return PHOTO_SLOTS[(slot - 1) % PHOTOS_PER_MACHINE];
+}
 
 export function newDraft(id: string): QicDraft {
   return {
@@ -69,7 +113,7 @@ export function newDraft(id: string): QicDraft {
       inConvenerDivision: false,
     },
     eligibility: { uidPlate: false, punchedCode: false, tracker: false },
-    signoff: { certificateNo: '', deferReason: '', checks: { intimation: false, worksheet: false, machines: false, uidSigned: false, photos: false } },
+    signoff: { certificateNo: '', districtCertificates: [], deferReason: '', checks: { intimation: false, worksheet: false, machines: false, uidSigned: false, photos: false } },
     createdAt: new Date().toISOString(),
   };
 }

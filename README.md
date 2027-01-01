@@ -24,7 +24,7 @@ and put its URL in `.env` (`DATABASE_URL=...`).
 ```powershell
 npm run dev:api
 npm run dev:field
-npm run dev:dash
+npm run de:dash
 ```
 
 Demo logins (password `pcap123`): see [docs/Login-Credentials.md](docs/Login-Credentials.md).

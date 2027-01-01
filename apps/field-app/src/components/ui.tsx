@@ -17,7 +17,7 @@ export function Shell({
   return (
     <div className={variant === 'public'
       ? 'mx-1.5 flex h-[100svh] max-w-[35rem] flex-col border border-line bg-white shadow-[0_8px_40px_rgba(21,62,43,0.08)] sm:mx-auto'
-      : 'mx-auto min-h-screen max-w-md bg-page shadow-[0_8px_40px_rgba(21,62,43,0.08)]'}>
+      : 'mx-auto min-h-[100svh] max-w-md bg-page shadow-[0_8px_40px_rgba(21,62,43,0.08)]'}>
       {variant === 'public' ? (
         <header className="flex items-center justify-between gap-2 border-b border-line bg-white px-4 pb-1 pt-5">
           <BrandLockup />

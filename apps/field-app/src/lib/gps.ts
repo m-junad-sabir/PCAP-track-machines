@@ -1,16 +1,3 @@
-export interface Fix { lat: number; lng: number; accuracy: number }
-
-export function getPosition(): Promise<Fix> {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject(new Error('GPS is not available on this device'));
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
-      (e) => reject(new Error(e.code === 1 ? 'Location permission denied. Allow location for this site.' : 'Could not get GPS location. Try again outdoors.')),
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
-    );
-  });
-}
-
 /** Downscale photos so uploads work on weak rural connections. */
 export async function compressImage(file: Blob, maxDim = 1800, quality = 0.8): Promise<Blob> {
   try {

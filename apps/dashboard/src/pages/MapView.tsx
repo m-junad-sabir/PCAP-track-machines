@@ -242,7 +242,11 @@ function DetailsPanel({
               <Row k="Tehsil" v={detail.certificate?.tehsil} />
               <Row k="Lot size" v={detail.lotSize} />
               <Row k="Committee decision" v={detail.decision} />
-              <Row k="QIC certificate #" v={detail.certificateNo} />
+              {detail.districtCertificates?.length
+                ? detail.districtCertificates.map((entry: any) => (
+                  <Row key={entry.districtId} k={`QIC certificate · ${entry.district}`} v={entry.certificateNo} />
+                ))
+                : <Row k="QIC certificate #" v={detail.certificateNo} />}
               <Row k="Intimation" v={detail.intimation?.method} />
               <Row k="Letter / notice date" v={detail.intimation?.letterDate} />
               <Row k="Meeting / inspection date" v={detail.intimation?.meetingDate} />
@@ -277,12 +281,16 @@ function DetailsPanel({
           )}
 
           {/* ---- Evidence ---- */}
-          <h4>QIC geo-tagged photos ({photos.length}/8)</h4>
+          <h4>QIC inspection photos ({photos.length} across {Math.ceil(photos.length / 8)} machine set(s))</h4>
           {photos.length ? (
             <div className="photos">
-              {photos.map((a: any) => (
-                <Thumb key={a.id} id={a.id} caption={`QIC photo ${a.slot}: ${PHOTO_LABELS[a.slot - 1]}`} onOpen={onOpenImage} />
-              ))}
+              {photos.map((a: any) => {
+                const photoIndex = (a.slot - 1) % PHOTO_LABELS.length;
+                const machineNumber = Math.floor((a.slot - 1) / PHOTO_LABELS.length) + 1;
+                return (
+                  <Thumb key={a.id} id={a.id} caption={`Machine ${machineNumber} · photo ${photoIndex + 1}: ${PHOTO_LABELS[photoIndex]}`} onOpen={onOpenImage} />
+                );
+              })}
             </div>
           ) : (
             <p className="note">No QIC photos yet.</p>

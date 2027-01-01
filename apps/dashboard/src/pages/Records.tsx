@@ -5,7 +5,8 @@ import { Badge, fmt, STATUS_LABEL } from '../lib/ui';
 
 interface Row {
   id: string; status: string; decision: string; lotSize: number | null;
-  eligibleMachines: number | null; ineligibleMachines: number | null; certificateNo: string; submittedAt: string;
+  eligibleMachines: number | null; ineligibleMachines: number | null;
+  certificateNo: string; districtCertificates: string; submittedAt: string;
   engineer: string; district: string; manufacturer: string; photos: number; worksheets: number;
 }
 
@@ -24,7 +25,7 @@ export default function Records() {
 
   const count = (s: string) => rows.filter((r) => r.status === s).length;
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
-  const incomplete = (r: Row) => r.decision === 'pass' && (r.photos < 8 || r.worksheets < 1);
+  const incomplete = (r: Row) => r.decision === 'pass' && (r.photos < 8 || r.photos % 8 !== 0 || r.worksheets < 1);
 
   return (
     <>
@@ -54,8 +55,8 @@ export default function Records() {
                 <td className="px-3 py-2">{r.engineer}</td><td className="px-3 py-2">{r.district}</td><td className="px-3 py-2">{r.manufacturer}</td>
                 <td className="px-3 py-2">
                   {r.lotSize == null || r.eligibleMachines == null ? '—' : `${r.lotSize} / ${r.eligibleMachines} / ${r.ineligibleMachines ?? Math.max(r.lotSize - r.eligibleMachines, 0)}`}
-                </td><td className="px-3 py-2"><Badge v={r.decision} label={r.decision} /></td><td className="px-3 py-2">{r.certificateNo}</td>
-                <td className={`px-3 py-2 ${incomplete(r) ? 'text-red-700' : ''}`}>{r.photos}/8 photos · {r.worksheets} sheets</td>
+                </td><td className="px-3 py-2"><Badge v={r.decision} label={r.decision} /></td><td className="px-3 py-2">{r.districtCertificates || r.certificateNo}</td>
+                <td className={`px-3 py-2 ${incomplete(r) ? 'text-red-700' : ''}`}>{r.photos} photos ({Math.floor(r.photos / 8)} complete set{Math.floor(r.photos / 8) === 1 ? '' : 's'}) · {r.worksheets} sheets</td>
                 <td className="px-3 py-2"><Badge v={r.status} /></td>
               </tr>
             ))}

@@ -19,7 +19,9 @@ export async function syncAll() {
           fd.append('kind', f.kind);
           fd.append('slot', String(f.slot));
           fd.append('capturedAt', f.capturedAt);
-          if (f.lat != null && f.lng != null) { fd.append('lat', String(f.lat)); fd.append('lng', String(f.lng)); }
+          const lat = f.kind === 'photo' ? it.data.firmLat : f.lat;
+          const lng = f.kind === 'photo' ? it.data.firmLng : f.lng;
+          if (lat != null && lng != null) { fd.append('lat', String(lat)); fd.append('lng', String(lng)); }
           fd.append('file', f.blob, `${f.kind}-${f.slot}.jpg`);
           await api(`/qic/${it.id}/files`, { method: 'POST', body: fd });
           await markUploaded(f.key);

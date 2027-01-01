@@ -123,7 +123,8 @@ export class ReportsController {
       { header: 'Eligible machines', key: 'eligibleMachines', width: 16 },
       { header: 'Ineligible machines', key: 'ineligibleMachines', width: 16 },
       { header: 'Decision', key: 'decision', width: 10 },
-      { header: 'QIC certificate #', key: 'certificateNo', width: 16 }, { header: 'Photos (of 8)', key: 'photos', width: 12 },
+      { header: 'Primary QIC certificate #', key: 'certificateNo', width: 20 },
+      { header: 'District QIC certificates', key: 'districtCertificates', width: 42 }, { header: 'Photos', key: 'photos', width: 12 },
       { header: 'Worksheet pages', key: 'worksheets', width: 14 }, { header: 'Status', key: 'status', width: 14 },
       { header: 'Latitude', key: 'lat', width: 12 }, { header: 'Longitude', key: 'lng', width: 12 },
       { header: 'Review remarks', key: 'reviewRemarks', width: 40 },
@@ -158,8 +159,8 @@ export class ReportsController {
       pdf.font('Helvetica').fontSize(8).fillColor('#65756b')
         .text(`  ·  ${row.district || 'District unavailable'}  ·  ${submitted}`);
       pdf.font('Helvetica').fontSize(9).fillColor('#34483c')
-        .text(`${row.manufacturer || 'Manufacturer unavailable'}  |  Lot: ${row.lotSize ?? '-'}, eligible: ${row.eligibleMachines ?? '-'}, ineligible: ${row.ineligibleMachines ?? '-'}  |  Certificate: ${row.certificateNo ?? '-'}`);
-      pdf.text(`Decision: ${row.decision || '-'}  |  Status: ${row.status || '-'}  |  Evidence: ${row.photos}/8 photos, ${row.worksheets} worksheet pages`);
+        .text(`${row.manufacturer || 'Manufacturer unavailable'}  |  Lot: ${row.lotSize ?? '-'}, eligible: ${row.eligibleMachines ?? '-'}, ineligible: ${row.ineligibleMachines ?? '-'}  |  District certificates: ${row.districtCertificates ?? row.certificateNo ?? '-'}`);
+      pdf.text(`Decision: ${row.decision || '-'}  |  Status: ${row.status || '-'}  |  Evidence: ${row.photos} photos (${Math.floor(row.photos / 8)} complete machine sets), ${row.worksheets} worksheet pages`);
       pdf.font('Helvetica').fontSize(8).fillColor('#65756b').text(`Record ID: ${row.id}`);
       pdf.moveDown(0.4);
       pdf.moveTo(44, pdf.y).lineTo(pdf.page.width - 44, pdf.y).lineWidth(0.5).strokeColor('#e1e8e1').stroke();
@@ -185,13 +186,16 @@ export class ReportsController {
       ['Ineligible machines', d.eligibility?.ineligibleMachines ?? (d.lotSize == null || d.eligibility?.eligibleMachines == null
         ? 0
         : Math.max(d.lotSize - d.eligibility.eligibleMachines, 0))],
-      ['Decision', d.decision], ['Status', d.status], ['QIC certificate', d.certificateNo],
+      ['Decision', d.decision], ['Status', d.status],
+      ...(d.districtCertificates?.length
+        ? d.districtCertificates.map((item: any) => [`QIC certificate · ${item.district}`, item.certificateNo])
+        : [['QIC certificate #', d.certificateNo]]),
       ['Intimation method', d.intimation?.method ?? 'Not recorded'],
       ['Letter / notice date', d.intimation?.letterDate ?? 'Not recorded'],
       ['Meeting / inspection date', d.intimation?.meetingDate ?? 'Not recorded'],
       ['Intimation manufacturer', d.intimation?.manufacturerName ?? d.manufacturer],
       ['GPS', d.lat != null ? `${d.lat}, ${d.lng}` : 'Not recorded'],
-      ['Photos', `${d.attachments.filter((a: any) => a.kind === 'photo').length}/8`],
+      ['Photos', `${d.attachments.filter((a: any) => a.kind === 'photo').length} (${Math.floor(d.attachments.filter((a: any) => a.kind === 'photo').length / 8)} complete machine sets)`],
       ['Worksheet pages', d.attachments.filter((a: any) => a.kind === 'worksheet').length],
       ['Review remarks', d.reviewRemarks ?? 'None'],
     ];
@@ -224,13 +228,13 @@ export class ReportsController {
       try {
         pdf.addPage();
         const label = a.kind === 'photo'
-          ? `Geo-tagged photo ${a.slot}`
+          ? `Machine ${Math.floor((a.slot - 1) / 8) + 1} · inspection photo ${((a.slot - 1) % 8) + 1}`
           : a.kind === 'certificate'
             ? 'Uploaded QIC certificate image'
             : `Technical worksheet page ${a.slot}`;
         pdf.fontSize(12).text(label, { continued: false });
         if (a.kind === 'photo' && a.lat != null && a.lng != null) {
-          pdf.fontSize(9).text(`GPS: ${a.lat}, ${a.lng}`);
+          pdf.fontSize(9).text(`Firm location from Step 1: ${a.lat}, ${a.lng}`);
         }
         pdf.image(readFileSync(abs), { fit: [500, 620], align: 'center', valign: 'center' });
       } catch {

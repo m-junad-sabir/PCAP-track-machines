@@ -22,6 +22,16 @@ const DISTRICT_CODES: Record<string, string> = {
 export class AuthService {
   constructor(private db: Db, private jwt: JwtService) {}
 
+  fieldEngineers() {
+    return this.db.query(
+      `SELECT username, full_name AS "fullName", activities
+         FROM users
+        WHERE role = 'field_engineer' AND active = true
+          AND activities && ARRAY['QIC','DIC']::text[]
+        ORDER BY full_name`,
+    );
+  }
+
   async login(b: { username?: string; password?: string; activity?: string; portal?: string }) {
     if (!b?.username || !b?.password) throw new BadRequestException('Username and password are required');
     const u = await this.db.one(`SELECT * FROM users WHERE username = $1`, [b.username.trim().toLowerCase()]);
@@ -44,6 +54,7 @@ export class AuthService {
 export class AuthController {
   constructor(private svc: AuthService) {}
   @Public() @Post('login') login(@Body() body: any) { return this.svc.login(body); }
+  @Public() @Get('field-engineers') fieldEngineers() { return this.svc.fieldEngineers(); }
   @Get('me') me(@CurrentUser() u: AuthUser) { return u; }
 }
 

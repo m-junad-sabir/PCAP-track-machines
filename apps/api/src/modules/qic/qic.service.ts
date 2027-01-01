@@ -65,6 +65,8 @@ export class QicService {
     const firm = await this.db.one('SELECT 1 FROM manufacturers WHERE id=$1 AND district_id=$2', [manufacturerId, districtId]);
     if (!firm) throw new BadRequestException('Manufacturer does not belong to the district');
 
+    let signoff = d.signoff ?? {};
+    let certificateNo = String(signoff.certificateNo ?? '').trim();
     if (decision === 'pass') {
       if (lotSize === null || eligibleMachines === null || eligibleMachines < 1) {
         throw new BadRequestException('At least one eligible machine and a valid lot size are required to pass');
@@ -72,7 +74,29 @@ export class QicService {
       if (!(eligibility.uidPlate && eligibility.punchedCode && eligibility.tracker)) {
         throw new BadRequestException('Eligibility checks are required for machines counted as eligible');
       }
-      if (!String(d.signoff?.certificateNo ?? '').trim()) throw new BadRequestException('QIC certificate number is required');
+      const entries: { districtId?: number; certificateNo?: string }[] = Array.isArray(signoff.districtCertificates) && signoff.districtCertificates.length
+        ? signoff.districtCertificates
+        : [{ districtId, certificateNo }];
+      const districtCertificates = entries.map((entry: any) => ({
+        districtId: Number(entry?.districtId),
+        certificateNo: String(entry?.certificateNo ?? '').trim(),
+      }));
+      if (districtCertificates.some((entry) => !Number.isInteger(entry.districtId) || entry.districtId < 1 || !entry.certificateNo)) {
+        throw new BadRequestException('Each QIC certificate requires a district and certificate number');
+      }
+      const districtIds = districtCertificates.map((entry) => entry.districtId);
+      if (new Set(districtIds).size !== districtIds.length) {
+        throw new BadRequestException('Enter only one QIC certificate number for each district');
+      }
+      const validDistricts = await this.db.query<{ id: number }>(
+        'SELECT id FROM districts WHERE id = ANY($1::int[])',
+        [districtIds],
+      );
+      if (validDistricts.length !== districtIds.length) {
+        throw new BadRequestException('One or more selected certificate districts do not exist');
+      }
+      certificateNo = districtCertificates[0].certificateNo;
+      signoff = { ...signoff, certificateNo, districtCertificates };
     }
     const eligibilityData = eligibleMachines === null
       ? eligibility
@@ -93,7 +117,7 @@ export class QicService {
       [
         id, user.sub, districtId, manufacturerId, lotSize, hasLoc, d.firmLng ?? null, d.firmLat ?? null,
         JSON.stringify(d.intimation ?? {}), JSON.stringify(eligibilityData), d.certificateId ?? null,
-        JSON.stringify(d.certCheck ?? {}), decision, d.signoff?.certificateNo ?? null, JSON.stringify(d.signoff ?? {}),
+        JSON.stringify(d.certCheck ?? {}), decision, decision === 'pass' ? certificateNo : null, JSON.stringify(signoff),
         d.createdAt ?? null,
       ],
     );
@@ -108,12 +132,16 @@ export class QicService {
     if (!file?.mimetype?.startsWith('image/') && !allowedWorksheet) {
       throw new BadRequestException('An image or PDF worksheet is required');
     }
-    const kind = b.kind, slot = parseInt(b.slot, 10);
+    const kind = b.kind, slot = Number(b.slot);
     if (!['photo', 'worksheet', 'certificate'].includes(kind)) throw new BadRequestException('Invalid kind');
     if (kind === 'certificate' && !allowedCertificate) throw new BadRequestException('A QIC certificate image is required');
-    const maxSlot = kind === 'photo' ? 8 : kind === 'worksheet' ? 30 : 1;
-    if (!(slot >= 1 && slot <= maxSlot)) throw new BadRequestException('Invalid slot');
-    const owner = await this.db.one('SELECT engineer_id FROM qic_inspections WHERE id=$1', [id]);
+    const maxSlot = kind === 'worksheet' ? 30 : 2147483647;
+    if (!Number.isInteger(slot) || !(slot >= 1 && slot <= maxSlot)) throw new BadRequestException('Invalid slot');
+    const owner = await this.db.one(
+      `SELECT engineer_id, ST_Y(firm_location) AS "firmLat", ST_X(firm_location) AS "firmLng"
+         FROM qic_inspections WHERE id=$1`,
+      [id],
+    );
     if (!owner) throw new NotFoundException('Upload the inspection record first');
     if (owner.engineer_id !== user.sub) throw new ForbiddenException();
 
@@ -122,7 +150,8 @@ export class QicService {
     await mkdir(join(process.env.UPLOAD_DIR!, 'qic', id), { recursive: true });
     await writeFile(join(process.env.UPLOAD_DIR!, rel), file.buffer);
 
-    const lat = parseFloat(b.lat), lng = parseFloat(b.lng);
+    const lat = kind === 'photo' ? owner.firmLat : parseFloat(b.lat);
+    const lng = kind === 'photo' ? owner.firmLng : parseFloat(b.lng);
     const hasLoc = Number.isFinite(lat) && Number.isFinite(lng);
     await this.db.query(
       `INSERT INTO attachments (inspection_id, kind, slot, file_path, mime, location, captured_at)
@@ -146,7 +175,11 @@ export class QicService {
     if (q.q) {
       p.push(`%${q.q}%`);
       const n = p.length;
-      where.push(`(u.full_name ILIKE $${n} OR m.name ILIKE $${n} OR i.qic_certificate_no ILIKE $${n})`);
+      where.push(`(u.full_name ILIKE $${n} OR m.name ILIKE $${n} OR i.qic_certificate_no ILIKE $${n}
+        OR EXISTS (
+          SELECT 1 FROM jsonb_array_elements(COALESCE(i.signoff->'districtCertificates', '[]'::jsonb)) AS cert(value)
+          WHERE cert.value->>'certificateNo' ILIKE $${n}
+        ))`);
     }
     const sqlWhere = where.length ? 'WHERE ' + where.join(' AND ') : '';
     return this.db.query(
@@ -157,6 +190,11 @@ export class QicService {
                      GREATEST(i.lot_size - COALESCE(NULLIF(i.eligibility->>'eligibleMachines', '')::int, i.lot_size), 0))
               END AS "ineligibleMachines",
               i.qic_certificate_no AS "certificateNo",
+              COALESCE((
+                SELECT string_agg(district.name || ': ' || (cert.value->>'certificateNo'), '; ' ORDER BY district.name)
+                  FROM jsonb_array_elements(COALESCE(i.signoff->'districtCertificates', '[]'::jsonb)) AS cert(value)
+                  JOIN districts district ON district.id = (cert.value->>'districtId')::int
+              ), i.qic_certificate_no) AS "districtCertificates",
               i.submitted_at AS "submittedAt", i.review_remarks AS "reviewRemarks", i.intimation,
               u.full_name AS engineer, d.name AS district, m.name AS manufacturer,
               ST_Y(i.firm_location) AS lat, ST_X(i.firm_location) AS lng,
@@ -191,13 +229,23 @@ export class QicService {
       [id],
     );
     if (!row) throw new NotFoundException();
+    const districtCertificates = await this.db.query(
+      `SELECT district.id AS "districtId", district.name AS district,
+              cert.value->>'certificateNo' AS "certificateNo"
+         FROM jsonb_array_elements(
+           COALESCE($1::jsonb, '[]'::jsonb)
+         ) AS cert(value)
+         JOIN districts district ON district.id = (cert.value->>'districtId')::int
+        ORDER BY district.name`,
+      [JSON.stringify(row.signoff?.districtCertificates ?? [])],
+    );
     const attachments = await this.db.query(
       `SELECT id, kind, slot, file_path AS "filePath", mime,
               captured_at AS "capturedAt", ST_Y(location) AS lat, ST_X(location) AS lng
          FROM attachments WHERE inspection_id = $1 ORDER BY kind, slot`,
       [id],
     );
-    return { ...row, attachments };
+    return { ...row, districtCertificates, attachments };
   }
 
   async review(user: AuthUser, id: string, b: { status?: string; remarks?: string }) {

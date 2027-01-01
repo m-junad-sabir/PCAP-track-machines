@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Actions, Banner, Card, inputCls, Label, PrimaryBtn, SoftBtn } from '../../../components/ui';
 import { useFiles } from '../useFiles';
 import type { StepProps } from '../stepProps';
-import { INTIMATION_METHODS, PHOTO_SLOTS } from '../../../lib/types';
+import { districtCertificatesComplete, getDistrictCertificates, getPhotoSetCount, INTIMATION_METHODS, photoLabelForSlot, photoSetsComplete } from '../../../lib/types';
 
 interface ReviewProps extends StepProps {
   onEdit: (step: number) => void;
@@ -25,6 +25,7 @@ export default function ReviewReport({ draft, update, lookups, submit, back, onE
   const photos = useFiles(draft.id, 'photo').files;
   const worksheets = useFiles(draft.id, 'worksheet').files;
   const certificates = useFiles(draft.id, 'certificate').files;
+  const photoSetCount = getPhotoSetCount(draft.photoSets, photos);
   const allFiles = useMemo(() => [...photos, ...worksheets, ...certificates], [photos, worksheets, certificates]);
   const urls = useMemo(() => allFiles.map((file) => URL.createObjectURL(file.blob)), [allFiles]);
   const [busy, setBusy] = useState(false);
@@ -33,12 +34,14 @@ export default function ReviewReport({ draft, update, lookups, submit, back, onE
 
   const district = lookups?.districts.find((item) => item.id === draft.districtId);
   const manufacturer = district?.manufacturers.find((item) => item.id === draft.manufacturerId);
+  const certificateDistricts = lookups?.certificateDistricts ?? lookups?.districts ?? [];
   const selectedIntimationDistrict = lookups?.districts.find((item) => item.id === draft.districtId);
   const urlFor = (key: string) => {
     const index = allFiles.findIndex((file) => file.key === key);
     return index >= 0 ? urls[index] : '';
   };
   const signoff = draft.signoff;
+  const districtCertificates = getDistrictCertificates(signoff.districtCertificates, draft.districtId, signoff.certificateNo);
   const letterDate = new Date(`${draft.intimation.letterDate}T00:00:00Z`).getTime();
   const meetingDate = new Date(`${draft.intimation.meetingDate}T00:00:00Z`).getTime();
   const intimationValid = !!draft.intimation.method.trim()
@@ -59,8 +62,8 @@ export default function ReviewReport({ draft, update, lookups, submit, back, onE
   const passValid = signoff.decision === 'pass'
     && machineCountsValid && (eligibleMachines ?? 0) > 0
     && draft.eligibility.uidPlate && draft.eligibility.punchedCode && draft.eligibility.tracker
-    && !!signoff.certificateNo.trim()
-    && certificates.length > 0 && photos.length === 8 && worksheets.length > 0
+    && districtCertificatesComplete(districtCertificates)
+    && certificates.length > 0 && photoSetsComplete(photoSetCount, photos) && worksheets.length > 0
     && Object.values(signoff.checks).every(Boolean);
   const decisionValid = signoff.decision === 'pass'
     ? passValid
@@ -176,7 +179,7 @@ export default function ReviewReport({ draft, update, lookups, submit, back, onE
         <Value label="Convener" value={district?.convener} />
         <Value label="Manufacturer" value={manufacturer?.name ?? draft.intimation.manufacturerName} />
         <Value label="Lot size" value={draft.lotSize} />
-        <Value label="Firm GPS" value={draft.firmLat == null ? undefined : `${draft.firmLat.toFixed(5)}, ${draft.firmLng?.toFixed(5)}`} />
+        <Value label="Firm location (entered in Step 1)" value={draft.firmLat == null ? undefined : `${draft.firmLat.toFixed(5)}, ${draft.firmLng?.toFixed(5)}`} />
       </Card>
 
       <Card>
@@ -207,23 +210,28 @@ export default function ReviewReport({ draft, update, lookups, submit, back, onE
 
       <Card>
         <div className="mb-2 flex items-center justify-between font-semibold">
-          <span>QIC certificate</span><EditButton onClick={() => onEdit(3)} />
+          <span>QIC certificates ({certificates.length})</span><EditButton onClick={() => onEdit(3)} />
         </div>
-        {certificates[0]
-          ? <img src={urlFor(certificates[0].key)} alt="QIC certificate" className="max-h-80 w-full rounded-xl border border-line object-contain" />
-          : <p className="text-slate-500">No certificate image attached.</p>}
+        {certificates.length
+          ? certificates.map((file, index) => (
+            <figure key={file.key} className="border-t py-2 first:border-0">
+              <figcaption className="mb-1 text-xs text-slate-500">Certificate {index + 1}</figcaption>
+              <img src={urlFor(file.key)} alt={`QIC certificate ${index + 1}`} className="max-h-80 w-full rounded-xl border border-line object-contain" />
+            </figure>
+          ))
+          : <p className="text-slate-500">No certificate images attached.</p>}
       </Card>
 
       <Card>
         <div className="mb-2 flex items-center justify-between font-semibold">
-          <span>Geo-tagged photos ({photos.length}/8)</span><EditButton onClick={() => onEdit(4)} />
+          <span>Inspection photos · {photoSetCount} machine set(s), 8 per machine</span><EditButton onClick={() => onEdit(4)} />
         </div>
         {photos.map((file) => (
           <div key={file.key} className="border-t py-2 first:border-0">
-            <div className="mb-1 text-xs font-medium">{file.slot}. {PHOTO_SLOTS[file.slot - 1]}</div>
-            <img src={urlFor(file.key)} alt={PHOTO_SLOTS[file.slot - 1]} className="max-h-64 w-full rounded-xl border border-line object-contain" />
+            <div className="mb-1 text-xs font-medium">Machine {Math.ceil(file.slot / 8)} · Photo {((file.slot - 1) % 8) + 1}: {photoLabelForSlot(file.slot)}</div>
+            <img src={urlFor(file.key)} alt={`Machine ${Math.ceil(file.slot / 8)} photo ${((file.slot - 1) % 8) + 1}`} className="max-h-64 w-full rounded-xl border border-line object-contain" />
             <div className="mt-1 text-xs text-slate-500">
-              GPS: {file.lat?.toFixed(5) ?? 'Unavailable'}, {file.lng?.toFixed(5) ?? 'Unavailable'} · {new Date(file.capturedAt).toLocaleString()}
+              Firm location: {draft.firmLat?.toFixed(5) ?? 'Unavailable'}, {draft.firmLng?.toFixed(5) ?? 'Unavailable'}
             </div>
           </div>
         ))}
@@ -236,7 +244,13 @@ export default function ReviewReport({ draft, update, lookups, submit, back, onE
         <Value label="Committee decision" value={signoff.decision} />
         {signoff.decision === 'pass'
           ? <>
-            <Value label="QIC certificate number" value={signoff.certificateNo} />
+            {districtCertificates.map((entry, index) => (
+              <Value
+                key={`${entry.districtId ?? 'district'}-${index}`}
+                label={`QIC certificate · ${certificateDistricts.find((districtItem) => districtItem.id === entry.districtId)?.name ?? 'District not selected'}`}
+                value={entry.certificateNo}
+              />
+            ))}
             {checks.map(([label, checked]) => <Value key={label} label={label} value={checked ? 'Confirmed' : 'Not confirmed'} />)}
           </>
           : <Value label="Reason for deferring the lot" value={signoff.deferReason} />}

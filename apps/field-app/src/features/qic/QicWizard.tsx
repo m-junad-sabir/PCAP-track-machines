@@ -19,7 +19,7 @@ import type { StepProps } from './stepProps';
 const STEPS: [string, (p: StepProps) => JSX.Element][] = [
   ['Lot and firm', LotFirm], ['Eligibility gate', Eligibility],
   ['WorkSheet For Compliance of Approval Technical Specification', Worksheet],
-  ['QIC certificate image', CertCheck], ['Geo-tagged photos', Photos], ['Sign-off', SignOff],
+  ['QIC certificate image', CertCheck], ['Inspection photos', Photos], ['Sign-off', SignOff],
 ];
 
 export default function QicWizard() {
